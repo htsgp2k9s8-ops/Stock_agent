@@ -36,6 +36,7 @@ import threading
 import time
 import json
 from datetime import datetime, timedelta, date
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from typing import Optional
 
@@ -360,7 +361,12 @@ _cache: dict = {
 }
 
 # ─── Daily auto-scan scheduler ────────────────────────────────────────────────
-SCAN_HOUR   = 20   # 20:30 UTC = 22:30 CEST (Slovenia summer time)
+# Scheduled in New York time so the scan always runs after the NYSE close
+# (16:00 ET), regardless of US/EU daylight-saving shifts. A fixed UTC time drifts
+# into trading hours when US DST ends, and an intraday scan can pick up the
+# previous day's close for some tickers (Yahoo's live row missing).
+SCAN_TZ     = ZoneInfo("America/New_York")
+SCAN_HOUR   = 16   # 16:30 ET = 22:30 in Slovenia most of the year (21:30 for ~3 weeks when US/EU DST dates differ)
 SCAN_MINUTE = 30
 
 _scheduler: dict = {
@@ -374,30 +380,32 @@ def _today_scan_done() -> bool:
     if not last:
         return False
     try:
-        return last[:10] == datetime.utcnow().strftime("%Y-%m-%d")
+        return last[:10] == datetime.now(SCAN_TZ).strftime("%Y-%m-%d")
     except Exception:
         return False
 
 def _next_run_time() -> datetime:
-    now = datetime.utcnow()
+    """Next scheduled run as a tz-aware ET datetime (isoformat carries the offset,
+    so the dashboard's new Date() converts it to the viewer's local time)."""
+    now = datetime.now(SCAN_TZ)
     t = now.replace(hour=SCAN_HOUR, minute=SCAN_MINUTE, second=0, microsecond=0)
     if now >= t:
-        t += timedelta(days=1)
+        t += timedelta(days=1)   # wall-clock arithmetic: stays 16:30 ET across a DST switch
     return t
 
 def _scheduler_loop():
     """Background thread: checks every 60 s whether it is time to run the daily scan."""
-    print(f"[SCHEDULER] Started — target {SCAN_HOUR:02d}:{SCAN_MINUTE:02d} UTC daily")
+    print(f"[SCHEDULER] Started — target {SCAN_HOUR:02d}:{SCAN_MINUTE:02d} ET (America/New_York) daily")
     _scheduler["next_run"] = _next_run_time().isoformat(timespec="seconds")
 
     while True:
         try:
-            now = datetime.utcnow()
+            now = datetime.now(SCAN_TZ)
             _scheduler["next_run"] = _next_run_time().isoformat(timespec="seconds")
 
             is_scan_time = (now.hour == SCAN_HOUR and now.minute == SCAN_MINUTE)
             if is_scan_time and not _today_scan_done() and _scheduler["enabled"] and not _cache.get("scanning"):
-                ts = now.strftime("%Y-%m-%d %H:%M UTC")
+                ts = now.strftime("%Y-%m-%d %H:%M ET")
                 print(f"[SCHEDULER] Auto-scan firing at {ts}")
                 _scheduler["last_auto"] = now.isoformat(timespec="seconds")
                 threading.Thread(target=_run_scan, args=(None,), daemon=True, name="auto-scan").start()
@@ -1428,7 +1436,7 @@ def get_schedule():
     """Return auto-scan schedule info."""
     return {
         "enabled":   _scheduler["enabled"],
-        "time":      f"{SCAN_HOUR:02d}:{SCAN_MINUTE:02d}",
+        "time":      f"{SCAN_HOUR:02d}:{SCAN_MINUTE:02d} ET",
         "next_run":  _scheduler["next_run"],
         "last_auto": _scheduler["last_auto"],
     }
