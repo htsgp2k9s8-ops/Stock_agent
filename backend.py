@@ -17,6 +17,19 @@ Endpoints:
 
 from __future__ import annotations
 
+import sys
+# Windows picks a locale codepage (e.g. cp1250) for stdout when it isn't a real
+# console (piped to a file, run as a service) — any print() with a Unicode
+# character like an arrow then raises UnicodeEncodeError. That exception, if it
+# happens inside a background task, kills the task thread silently and leaves
+# _cache["scanning"] stuck at True forever (see _run_scan). Force UTF-8 so this
+# class of crash can't happen regardless of console encoding.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 import json
 import os
 import threading
@@ -1507,9 +1520,23 @@ def _fetch_sector_stocks(sector: str) -> list[dict]:
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def _run_scan(scan_date_str: str | None = None):
+    """Thin wrapper: guarantees _cache["scanning"] always clears, even if
+    _run_scan_inner raises something unexpected (e.g. the Windows console-encoding
+    crash this class of bug produced before stdout was forced to UTF-8 above) —
+    without this, an uncaught exception in a background task leaves scanning=True
+    forever with no way for the frontend to recover short of a server restart."""
     _cache["scanning"]   = True
     _cache["scan_error"] = None
+    try:
+        _run_scan_inner(scan_date_str)
+    except Exception as e:
+        print(f"[SCAN] FATAL: {e}")
+        _cache["scan_error"] = f"Scan failed: {e}"
+    finally:
+        _cache["scanning"] = False
 
+
+def _run_scan_inner(scan_date_str: str | None = None):
     scan_date = None
     if scan_date_str:
         try:
@@ -1554,7 +1581,13 @@ def _run_scan(scan_date_str: str | None = None):
     # ── Phase 2: yfinance price history + OGM scoring ────────────────────────
     for i, cand in enumerate(candidates, 1):
         ticker       = cand["ticker"]
-        mcap         = cand["mcap"]
+        mcap_raw     = cand["mcap"]
+        if mcap_raw is None:
+            mcap_raw = dp._yf_call(lambda t=ticker: yf.Ticker(t.upper()).fast_info.market_cap, timeout=8, default=None)
+        mcap         = mcap_raw or 0
+        # Skip if still unknown or confirmed below threshold
+        if mcap_raw is None or mcap < MIN_MARKET_CAP:
+            continue
         rev_growth   = cand["rev_growth"]
         gross_margin = cand["gross_margin"]
         eps_growth   = cand["eps_growth"]
@@ -1661,7 +1694,7 @@ def _run_scan(scan_date_str: str | None = None):
                 "status":       status,
                 "cena":         round(price_now, 2),
                 "target_price": round(cand["target_price"], 2),
-                "mcap":         _fmt_mcap(mcap),
+                "mcap":         _fmt_mcap(mcap_raw or mcap),
                 "rev_growth":   round(rev_growth * 100, 1) if rev_growth is not None else None,
                 "dist_ma":      round(dist_now, 1),
                 "dist_ma200":   round(dist200_now, 1) if dist200_now is not None else None,
@@ -1695,7 +1728,12 @@ def _run_scan(scan_date_str: str | None = None):
 
             time.sleep(0.05)
 
-        except Exception:
+        except Exception as e:
+            # Was a silent `continue` — a transient failure (network blip, timeout)
+            # on any single ticker dropped it with zero trace of what happened or
+            # why. Logging here doesn't change behavior, just makes future drops
+            # (e.g. a mega-cap like ORCL vanishing for no visible reason) diagnosable.
+            print(f"[SCAN] {ticker} skipped: {type(e).__name__}: {e}")
             continue
 
     stocks.sort(key=lambda x: x["ogm"], reverse=True)

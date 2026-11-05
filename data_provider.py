@@ -8,6 +8,7 @@ Po FMP migraciji: nastavi USE_FMP=true v .env → vsi klici gredo na fmp.py
 backend.py ne kliče yfinance/yahooquery neposredno.
 """
 import os, time
+import concurrent.futures
 import pandas as pd
 import yfinance as yf
 
@@ -15,6 +16,19 @@ USE_FMP = os.getenv("USE_FMP", "false").lower() == "true"
 
 if USE_FMP:
     import fmp as _fmp
+
+# yfinance has no built-in request timeout — a single stalled socket can hang a
+# scan indefinitely. Every yfinance call in this module goes through a worker pool
+# with a hard per-call timeout so one bad ticker degrades gracefully instead of
+# freezing the whole process.
+_yf_pool = concurrent.futures.ThreadPoolExecutor(max_workers=8, thread_name_prefix="yf")
+
+
+def _yf_call(fn, timeout=10, default=None):
+    try:
+        return _yf_pool.submit(fn).result(timeout=timeout)
+    except Exception:
+        return default
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -53,7 +67,52 @@ def get_scanner_fundamentals(
     """
     if USE_FMP:
         return _fmp_scanner_fundamentals(min_mcap, min_rev_growth, progress_cb)
-    return _yq_scanner_fundamentals(tickers, min_mcap, min_rev_growth, progress_cb)
+    return _yf_scanner_fundamentals(tickers, min_mcap, min_rev_growth, progress_cb)
+
+
+def _yf_scanner_fundamentals(tickers, min_mcap, min_rev_growth, progress_cb):
+    """yfinance per-ticker implementacija Phase 1. Počasnejša ampak zanesljiva."""
+    def _sf(v):
+        try:
+            return float(v) if v is not None else None
+        except Exception:
+            return None
+
+    candidates = []
+    total = len(tickers)
+    for i, tk in enumerate(tickers):
+        if progress_cb and i % 10 == 0:
+            progress_cb(i, total)
+        try:
+            info = _yf_call(lambda tk=tk: yf.Ticker(tk.upper()).info, default=None)
+            if info is None:
+                continue
+            mc = info.get("marketCap")
+            if mc is None:
+                mc = _yf_call(lambda tk=tk: yf.Ticker(tk.upper()).fast_info.market_cap, timeout=8, default=None)
+            # unknown or below threshold → skip
+            if mc is None or mc < min_mcap:
+                continue
+            rg = _sf(info.get("revenueGrowth"))
+            if rg is not None and rg < max(min_rev_growth, 0):
+                continue
+            candidates.append({
+                "ticker":       tk,
+                "mcap":         mc,
+                "rev_growth":   rg,
+                "gross_margin": _sf(info.get("grossMargins")) or 0.0,
+                "eps_growth":   _sf(info.get("earningsQuarterlyGrowth")) or _sf(info.get("earningsGrowth")) or 0.0,
+                "peg":          _sf(info.get("pegRatio")) or 0.0,
+                "short_name":   info.get("shortName") or info.get("longName") or tk,
+                "sector":       info.get("sector") or "N/A",
+                "target_price": _sf(info.get("targetMeanPrice")) or 0.0,
+            })
+        except Exception as e:
+            print(f"[DP] yf {tk}: {e}")
+        time.sleep(0.15)
+    if progress_cb:
+        progress_cb(total, total)
+    return candidates
 
 
 def _yq_scanner_fundamentals(tickers, min_mcap, min_rev_growth, progress_cb):
@@ -105,12 +164,12 @@ def _yq_scanner_fundamentals(tickers, min_mcap, min_rev_growth, progress_cb):
                     if not isinstance(d, dict):
                         d = {}
                 mc = _yqv(sd, "marketCap") or _yqv(ks, "marketCap")
-                if not mc or mc < min_mcap:
+                if mc is not None and mc < min_mcap:
                     continue
                 rg_raw = _yqv(fd, "revenueGrowth")
                 rg = _s(rg_raw)
-                # only filter confirmed negative growth; missing data (None) passes through
-                if rg_raw is not None and rg <= 0:
+                # missing data (None) passes through; confirmed below-threshold growth is filtered
+                if rg_raw is not None and rg < max(min_rev_growth, 0):
                     continue
                 candidates.append({
                     "ticker":       tk,
@@ -181,7 +240,7 @@ def get_history_weekly(
         kwargs = dict(start=start, interval="1wk", actions=False, auto_adjust=True)
         if end:
             kwargs["end"] = end
-        data = yf.Ticker(ticker.upper()).history(**kwargs)
+        data = _yf_call(lambda: yf.Ticker(ticker.upper()).history(**kwargs), timeout=15, default=None)
         if data is None or data.empty:
             return pd.DataFrame()
         if isinstance(data.columns, pd.MultiIndex):
@@ -213,7 +272,7 @@ def get_history_daily(
             kwargs["start"] = start or "2020-01-01"
             if end:
                 kwargs["end"] = end
-        data = yf.Ticker(ticker.upper()).history(**kwargs)
+        data = _yf_call(lambda: yf.Ticker(ticker.upper()).history(**kwargs), timeout=15, default=None)
         if data is None or data.empty:
             return pd.DataFrame()
         if isinstance(data.columns, pd.MultiIndex):
