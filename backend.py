@@ -92,6 +92,39 @@ FAIR_PRICE_QUALITY_AMPLIFIED_SECTORS = {"Financial Services": 1.8}
 _sector_pe_cache: dict = {}   # sector ETF trailingPE, cached per process (refreshed by restart)
 
 CACHE_FILE        = "ogm_cache.json"
+SELL_CACHE_FILE   = "sell_cache.json"
+BOTTOM_CACHE_FILE = "bottom_cache.json"
+DIV_CACHE_FILE    = "dividend_cache.json"
+
+# Dividend Capture — universe filter. Yield range matches the strategy's own
+# risk band (below 2% isn't worth the trade; above 10% is usually a yield trap
+# or bad data, not a real capture candidate). Mcap floor is only a liquidity/
+# data-quality screen (unfiltered screener results include garbage — OTC ADRs
+# reporting 80,000%+ "yield" — not a growth-scanner-style quality bar).
+MIN_DIV_YIELD = 2.0
+MAX_DIV_YIELD = 10.0
+MIN_DIV_MCAP  = 500_000_000
+
+DIP_CACHE_FILE    = "dip_cache.json"
+# Dip Capture (short-term buy-the-dip, margin-trade sizing) — a meaningfully
+# higher mcap floor than Dividend Capture, since margin trading demands liquid
+# names, not just "any dividend payer".
+MIN_DIP_MCAP      = 5_000_000_000
+# Two drop tiers, evaluated separately (a candidate matches whichever tier its
+# CURRENT pullback actually falls in — historical reliability is then compared
+# against that same tier, so it's apples-to-apples):
+#   shallow — a quick wobble, the common case
+#   deep    — a sharper multi-week pullback (e.g. ADSK: +39% off its 52w low,
+#             then a 17% pullback over ~3 weeks) — still worth evaluating, just
+#             scored more cautiously via its own historical base rate.
+DIP_DROP_LO       = 5.0
+DIP_DROP_HI       = 10.0
+DIP_DEEP_LO       = 10.0
+DIP_DEEP_HI       = 20.0
+DIP_LOOKBACK_DAYS = 20   # widened from 10 so the deep tier's multi-week local high is actually visible
+DIP_MOMENTUM_MIN  = 0.25 # alt trend path: a recent peak >=25% off the 52w low counts as "real recent strength"
+DIP_MOMENTUM_WINDOW_DAYS = 60  # how far back to look for that peak (~3 months) — separate from DIP_LOOKBACK_DAYS
+
 MCAP_CACHE_FILE   = "mcap_cache.json"
 MCAP_CACHE_MAX_AGE = 7 * 24 * 3600   # 7 days
 CALENDAR_MIN_MCAP  = 50_000_000_000  # $50B
@@ -407,6 +440,12 @@ def _load_cache():
         threading.Thread(target=_run_scan, args=(None,), daemon=True, name="startup-scan").start()
     else:
         print(f"[STARTUP] Cache fresh ({_cache_age_h:.1f}h old) — skipping startup scan")
+
+    # Load sell/bottom/dividend/dip cache from previous session
+    _load_sell_cache()
+    _load_bottom_cache()
+    _load_div_cache()
+    _load_dip_cache()
 
     # Load SEC CIK map (ticker → CIK, needed for /api/stock/{t}/financials)
     threading.Thread(target=_load_cik_map, daemon=True, name="sec-cik").start()
@@ -2489,6 +2528,24 @@ def _eps_ma_reduction(ma50_growth_pct: float, eps_growth_raw: float) -> tuple[fl
     return (round(ratio, 2), round(max(0.0, red), 1))
 _sell_cache: dict = {"results": [], "updated_at": None, "scanning": False}
 
+def _load_sell_cache():
+    if os.path.exists(SELL_CACHE_FILE):
+        try:
+            with open(SELL_CACHE_FILE, encoding="utf-8") as f:
+                saved = json.load(f)
+            _sell_cache.update(saved)
+            _sell_cache["scanning"] = False
+            print(f"[SELL] Cache loaded — {len(_sell_cache.get('results', []))} results")
+        except Exception as e:
+            print(f"[SELL] Cache load failed: {e}")
+
+def _save_sell_cache():
+    try:
+        with open(SELL_CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump({k: v for k, v in _sell_cache.items() if k != "scanning"}, f)
+    except Exception as e:
+        print(f"[SELL] Cache save failed: {e}")
+
 
 class SellScanRequest(BaseModel):
     tickers: Optional[list[str]] = None  # None → use portfolio open positions
@@ -2735,6 +2792,505 @@ def _run_sell(tickers: list[str], min_score: float = 0):
 
     results.sort(key=lambda x: x["score"], reverse=True)
     _sell_cache.update({"results": results, "updated_at": datetime.now().isoformat(), "scanning": False, "done": len(tickers), "total": len(tickers)})
+    _save_sell_cache()
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# DIVIDEND CAPTURE  (/api/dividends/*)
+# Universe: EQUITY-type tickers on NMS/NYQ with forward dividend yield in
+# [MIN_DIV_YIELD, MAX_DIV_YIELD]%, sorted by upcoming ex-dividend date.
+# Recovery_Score (first-pass — flagged for iteration) estimates how likely/fast
+# the stock closes back at or above its pre-ex-div price, i.e. how safely it
+# can be flipped shortly after capturing the dividend rather than eating a loss
+# roughly equal to the payout.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+_div_cache: dict = {"results": [], "updated_at": None, "scanning": False, "done": 0, "total": 0, "error": None}
+
+
+def _load_div_cache():
+    if os.path.exists(DIV_CACHE_FILE):
+        try:
+            with open(DIV_CACHE_FILE, encoding="utf-8") as f:
+                saved = json.load(f)
+            _div_cache.update(saved)
+            _div_cache["scanning"] = False
+            print(f"[DIV] Cache loaded — {len(_div_cache.get('results', []))} results")
+        except Exception as e:
+            print(f"[DIV] Cache load failed: {e}")
+
+
+def _save_div_cache():
+    try:
+        with open(DIV_CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump({k: v for k, v in _div_cache.items() if k != "scanning"}, f)
+    except Exception as e:
+        print(f"[DIV] Cache save failed: {e}")
+
+
+def _fetch_dividend_universe(progress_cb=None) -> list[dict]:
+    """Phase 1: reuse the same CSV ticker universe as the growth scanner (not
+    the yfinance screener API) — one canonical universe for the whole app,
+    same hardened per-ticker fetch pattern already proven there. Filters to
+    yield in [MIN_DIV_YIELD, MAX_DIV_YIELD]% and mcap >= MIN_DIV_MCAP.
+    """
+    tickers = dp.load_ticker_universe(CSV_FILE)
+    return dp.get_dividend_fundamentals(
+        tickers, min_yield=MIN_DIV_YIELD, max_yield=MAX_DIV_YIELD,
+        min_mcap=MIN_DIV_MCAP, progress_cb=progress_cb,
+    )
+
+
+def _recovery_stats(close: pd.Series, divs: pd.Series, n_events: int = 8):
+    """Historical ex-dividend recovery: for the last n_events ex-div dates, how
+    many trading days did the price take to close back at/above its pre-ex-div
+    level? Returns (avg_days, pct_within_5d, last_div_amount) or None if there's
+    no usable dividend history.
+    """
+    if divs is None or divs.empty:
+        return None
+    if close.index.tz is not None:
+        close = close.tz_localize(None)
+    if divs.index.tz is not None:
+        divs = divs.tz_localize(None)
+
+    ex_dates  = divs.index[-n_events:]
+    recovered = []
+    for ex_date in ex_dates:
+        prior = close[close.index < ex_date]
+        after = close[close.index >= ex_date]
+        if prior.empty or len(after) < 2:
+            continue
+        pre_price = prior.iloc[-1]
+        for i, p in enumerate(after.values):
+            if p >= pre_price:
+                recovered.append(i)
+                break
+    if not recovered:
+        return None
+    avg_days     = sum(recovered) / len(recovered)
+    pct_within_5 = sum(1 for d in recovered if d <= 5) / len(recovered) * 100
+    return round(avg_days, 1), round(pct_within_5, 0), float(divs.iloc[-1])
+
+
+def _dividend_recovery_score(pct_within_5: float, rsi_now: float, dist_ma: float, yld: float) -> float:
+    """First-pass Recovery Score (0-100) — placeholder weights, flagged for
+    iteration once the pipeline is validated end-to-end on real output. Blend:
+      50% historical recovery reliability (% of last events recovered <=5d)
+      25% RSI (oversold = more bounce room)
+      15% momentum (price vs its 50d MA — an uptrend absorbs the drop faster)
+      10% yield magnitude (lower yield in-range = smaller drop to overcome)
+    """
+    recovery_pts = pct_within_5 * 0.50
+    rsi_pts      = float(np.interp(rsi_now, [20, 35, 50, 65, 80], [25, 22, 15, 8, 3]))
+    mom_pts      = float(np.interp(dist_ma, [-15, -5, 0, 5, 15], [15, 14, 11, 7, 3]))
+    yield_pts    = float(np.interp(yld, [MIN_DIV_YIELD, 5, MAX_DIV_YIELD], [10, 6, 2]))
+    return round(float(np.clip(recovery_pts + rsi_pts + mom_pts + yield_pts, 0, 100)), 1)
+
+
+def _run_dividend_scan():
+    _div_cache["scanning"] = True
+    _div_cache["error"]    = None
+    try:
+        _run_dividend_scan_inner()
+    except Exception as e:
+        print(f"[DIV] FATAL: {e}")
+        _div_cache["error"] = f"Scan failed: {e}"
+    finally:
+        _div_cache["scanning"] = False
+        _save_div_cache()
+
+
+def _run_dividend_scan_inner():
+    print("[DIV] Phase 1 — dividend yield fundamentals from CSV universe…")
+
+    def _ph1_progress(done, total):
+        _div_cache["done"]  = done
+        _div_cache["total"] = total
+
+    candidates = _fetch_dividend_universe(progress_cb=_ph1_progress)
+    print(f"[DIV] Phase 1 → {len(candidates)} candidates, yield {MIN_DIV_YIELD}-{MAX_DIV_YIELD}%, mcap>{MIN_DIV_MCAP/1e6:.0f}M; starting Phase 2…")
+
+    _div_cache["total"] = len(candidates)
+    _div_cache["done"]  = 0
+    today_str = datetime.utcnow().date().isoformat()
+    results: list[dict] = []
+
+    for i, cand in enumerate(candidates, 1):
+        ticker = cand["ticker"]
+        _div_cache["done"] = i
+        if i % 20 == 0:
+            print(f"  [{i}/{len(candidates)}] found={len(results)}")
+        try:
+            tk  = yf.Ticker(ticker)
+            cal = dp._yf_call(lambda t=tk: t.calendar, timeout=10, default=None) or {}
+            ex_date_str  = _fmt_ts(cal.get("Ex-Dividend Date"))
+            pay_date_str = _fmt_ts(cal.get("Dividend Date"))
+            if not ex_date_str or ex_date_str <= today_str:
+                continue  # stale (calendar not yet updated with the next date) or missing
+
+            data = dp._yf_call(lambda t=tk: t.history(period="3y", interval="1d", auto_adjust=False),
+                                timeout=20, default=None)
+            if data is None or data.empty or len(data) < 60:
+                continue
+            close = data["Close"].dropna()
+
+            divs = dp._yf_call(lambda t=tk: t.dividends, timeout=10, default=None)
+            rec  = _recovery_stats(close, divs)
+            if rec is None:
+                continue
+            avg_days, pct_within_5, last_amount = rec
+
+            rsi_now = float(_rsi_series(close).iloc[-1])
+            ma50    = close.rolling(50).mean()
+            dist_ma = float((close.iloc[-1] - ma50.iloc[-1]) / ma50.iloc[-1] * 100) if not pd.isna(ma50.iloc[-1]) else 0.0
+
+            eps_growth = cand["eps_growth"]
+            score = _dividend_recovery_score(pct_within_5, rsi_now, dist_ma, cand["div_yield"])
+
+            results.append({
+                "ticker":            ticker,
+                "ime":               cand["short_name"],
+                "sektor":            cand["sector"],
+                "cena":              round(float(close.iloc[-1]), 2),
+                "div_yield":         round(cand["div_yield"], 2),
+                "div_amount":        round(last_amount, 3),
+                "ex_date":           ex_date_str,
+                "pay_date":          pay_date_str,
+                "eps_growth":        round(eps_growth * 100, 1) if eps_growth is not None else None,
+                "avg_recovery_days": avg_days,
+                "pct_recovered_5d":  pct_within_5,
+                "rsi":               round(rsi_now, 1),
+                "dist_ma50":         round(dist_ma, 1),
+                "recovery_score":    score,
+                "mcap":              _fmt_mcap(cand["mcap"]),
+            })
+        except Exception as e:
+            print(f"[DIV] {ticker} skipped: {type(e).__name__}: {e}")
+            continue
+
+    results.sort(key=lambda x: x["ex_date"])
+    _div_cache.update({
+        "results":    results,
+        "updated_at": datetime.utcnow().isoformat() + "Z",
+    })
+    print(f"[DIV] Done — {len(results)} candidates.")
+
+
+@app.get("/api/dividends/results")
+def get_dividend_results():
+    return _div_cache
+
+
+@app.post("/api/dividends/scan")
+def scan_dividends(background_tasks: BackgroundTasks):
+    if _div_cache["scanning"]:
+        return {"message": "Dividend scan already running"}
+    background_tasks.add_task(_run_dividend_scan)
+    return {"message": "Dividend capture scan started"}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# DIP CAPTURE  (/api/dips/*)
+# Short-term buy-the-dip scanner for margin trades: a stock still in a longer
+# uptrend (price > 200d MA) that has just dropped 5-10% from its own recent
+# local high. NOT the same thing as Bottom Finder (that detects rare, deep
+# 20%+ corrections at the 200-WEEK MA, 2-4x/decade) — this is fast, frequent,
+# daily-timeframe mean-reversion, sized for a tight take-profit (+5% default).
+#
+# Three-phase funnel (progressively more expensive, same principle as the
+# other scanners): Phase 1 = cheap .info uptrend gate; Phase 2 = fetch real
+# daily bars, confirm a fresh dip is actually happening right now; Phase 3 =
+# only for confirmed dips, compute the stock's own historical reliability at
+# this exact setup (mirrors the ex-dividend recovery approach validated for
+# Dividend Capture) plus RSI/support/volume/relative-to-sector context.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+_dip_cache: dict = {"results": [], "updated_at": None, "scanning": False, "done": 0, "total": 0, "error": None}
+
+
+def _load_dip_cache():
+    if os.path.exists(DIP_CACHE_FILE):
+        try:
+            with open(DIP_CACHE_FILE, encoding="utf-8") as f:
+                saved = json.load(f)
+            _dip_cache.update(saved)
+            _dip_cache["scanning"] = False
+            print(f"[DIP] Cache loaded — {len(_dip_cache.get('results', []))} results")
+        except Exception as e:
+            print(f"[DIP] Cache load failed: {e}")
+
+
+def _save_dip_cache():
+    try:
+        with open(DIP_CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump({k: v for k, v in _dip_cache.items() if k != "scanning"}, f)
+    except Exception as e:
+        print(f"[DIP] Cache save failed: {e}")
+
+
+def _current_dip_check(close: pd.Series):
+    """Phase 2: is there a fresh drop from the local high within the last
+    DIP_LOOKBACK_DAYS trading days, right now — shallow (DIP_DROP_LO-HI%) or
+    deep (DIP_DEEP_LO-HI%)?
+
+    Trend qualification (EITHER path, checked here with real bars rather than
+    a .info snapshot — see below for why):
+      (a) price > 200d MA, OR
+      (b) a local high within the last DIP_MOMENTUM_WINDOW_DAYS was itself
+          >=DIP_MOMENTUM_MIN above the 52-week low — real recent strength,
+          even if the stock has since pulled back below both MAs.
+    Path (b) has to use the actual peak, not today's price: checking "is
+    TODAY'S price >=25% above the 52w low" (a cheap .info-only check) fails
+    for exactly the case it's meant to catch — a stock like ADSK rallied +39%
+    off its 52w low to $260.66, then pulled back to $216.10, which is only
+    +15% above that low. The pullback itself eats the cushion a snapshot
+    check would rely on, so this needs the real price series (Phase 2), not
+    Phase 1's .info fields — Phase 1 now only does a cheap mcap filter.
+
+    Returns (tier, drop_pct, local_high, entry_price) or None.
+    """
+    if len(close) < 260:
+        return None
+    entry = float(close.iloc[-1])
+
+    ma200       = close.rolling(200).mean()
+    above_ma200 = not pd.isna(ma200.iloc[-1]) and entry > ma200.iloc[-1]
+
+    low_52w     = float(close.iloc[-252:].min())
+    recent_high = float(close.iloc[-DIP_MOMENTUM_WINDOW_DAYS:].max())
+    strong_rally = low_52w > 0 and recent_high >= low_52w * (1 + DIP_MOMENTUM_MIN)
+
+    if not (above_ma200 or strong_rally):
+        return None
+
+    window     = close.iloc[-(DIP_LOOKBACK_DAYS + 1):]
+    local_high = float(window.max())
+    drop_pct   = (local_high - entry) / local_high * 100
+    if DIP_DROP_LO <= drop_pct <= DIP_DROP_HI:
+        return "shallow", drop_pct, local_high, entry
+    if DIP_DEEP_LO < drop_pct <= DIP_DEEP_HI:
+        return "deep", drop_pct, local_high, entry
+    return None
+
+
+def _historical_dip_reliability(close: pd.Series, drop_lo: float, drop_hi: float):
+    """Phase 3 core factor: scan the stock's OWN history for past occurrences
+    of a drop_lo-drop_hi% pullback from a recent local high (same tier as the
+    current setup — apples-to-apples comparison), and measure how often / how
+    fast price went on to close >=5% above the entry within the next 40
+    trading days. Trend state at the time is NOT filtered here (that's scored
+    separately, current-only, via _trend_strength_score) — this is purely
+    "given this drop shape, what happened next", the same validated logic
+    used to gut-check the concept on NVDA/AVGO/CRM/etc before building this
+    pipeline. Returns (n_events, hit_rate_pct, avg_days_to_profit) or None.
+    """
+    if len(close) < 260:
+        return None
+    n = len(close)
+    profit_days_list: list[int | None] = []
+    last_idx = -999
+    for i in range(60, n):
+        p = float(close.iloc[i])
+        window_start = max(0, i - DIP_LOOKBACK_DAYS)
+        local_high = float(close.iloc[window_start:i + 1].max())
+        drop_pct = (local_high - p) / local_high * 100
+        if not (drop_lo <= drop_pct <= drop_hi):
+            continue
+        if i - last_idx < 15:   # dedup — same pullback, not a new event
+            continue
+        last_idx = i
+        target = p * 1.05
+        future = close.iloc[i + 1:i + 41]
+        hit = None
+        for j, fp in enumerate(future.values, 1):
+            if fp >= target:
+                hit = j
+                break
+        profit_days_list.append(hit)
+    if not profit_days_list:
+        return None
+    hits = [d for d in profit_days_list if d is not None]
+    hit_rate = len(hits) / len(profit_days_list) * 100
+    avg_days = round(sum(hits) / len(hits), 1) if hits else None
+    return len(profit_days_list), round(hit_rate, 0), avg_days
+
+
+def _trend_strength_score(price: float, ma50: float, ma200: float) -> float:
+    """Weighted trend-context score (0-18 pts feeding into Dip Score) — MA200
+    (slower, more reliable trend confirmation) counts 2x MA50 (faster, catches
+    a recent rally the 200d average hasn't caught up to yet). Replaces the old
+    hard 'must be above MA200' gate: a stock like ADSK (+39% off its 52w low,
+    now below both MAs after a sharp pullback) still gets evaluated, just
+    scored lower here instead of being silently excluded.
+    """
+    pts = 0.0
+    if ma200 is not None and not pd.isna(ma200) and price > ma200:
+        pts += 12.0
+    if ma50 is not None and not pd.isna(ma50) and price > ma50:
+        pts += 6.0
+    return pts
+
+
+def _sector_recent_drop(sector: str):
+    """% drop of the stock's sector ETF over the same lookback window — the
+    yardstick for telling a market-wide/beta dip from an idiosyncratic
+    (stock-specific news) one. None if the sector or its ETF data is unavailable.
+    """
+    etf = SECTOR_ETF_MAP.get(sector or "")
+    if not etf:
+        return None
+    data = dp.get_history_daily(etf, period="1mo")
+    if data.empty or len(data) < DIP_LOOKBACK_DAYS + 1:
+        return None
+    close  = data["Close"].dropna()
+    window = close.iloc[-(DIP_LOOKBACK_DAYS + 1):]
+    high   = float(window.max())
+    now    = float(close.iloc[-1])
+    return (high - now) / high * 100
+
+
+def _dip_score(hit_rate, avg_days, rsi_now, dist_ma50, vol_ratio, idiosyncratic, trend_pts) -> float:
+    """Dip Score (0-100) — first-pass weights, flagged for iteration once
+    real output is reviewed (same approach as Dividend Capture's Recovery
+    Score). Blend:
+      35% historical reliability (% of this stock's past similar-tier dips
+          that closed >=5% above entry within 40 trading days)
+      18% trend strength — see _trend_strength_score (weighted MA200/MA50,
+          not a hard gate — a below-both-MAs candidate like ADSK still gets
+          evaluated, just loses these points instead of being excluded)
+      15% RSI (oversold = more bounce room)
+      10% distance from 50d MA (near support = safer entry than free-falling
+          through it)
+      10% volume signature on the drop (elevated volume = capitulation,
+          historically favors a bounce over a low-volume drift lower)
+      12% idiosyncratic-move penalty (dropped notably more than its own
+          sector = possible stock-specific bad news, not just beta — flagged
+          rather than silently scored the same as a market-wide dip)
+    """
+    rel_pts  = (hit_rate or 0) * 0.35
+    rsi_pts  = float(np.interp(rsi_now, [20, 35, 50, 65, 80], [15, 13, 9, 4, 1]))
+    supp_pts = float(np.interp(abs(dist_ma50), [0, 3, 8, 15], [10, 8, 4, 1]))
+    vol_pts  = float(np.interp(vol_ratio, [0.8, 1.2, 1.8, 3.0], [2, 5, 8, 10]))
+    idio_pts = 3.0 if idiosyncratic else 12.0
+    return round(float(np.clip(rel_pts + trend_pts + rsi_pts + supp_pts + vol_pts + idio_pts, 0, 100)), 1)
+
+
+def _run_dip_scan():
+    _dip_cache["scanning"] = True
+    _dip_cache["error"]    = None
+    try:
+        _run_dip_scan_inner()
+    except Exception as e:
+        print(f"[DIP] FATAL: {e}")
+        _dip_cache["error"] = f"Scan failed: {e}"
+    finally:
+        _dip_cache["scanning"] = False
+        _save_dip_cache()
+
+
+def _run_dip_scan_inner():
+    print("[DIP] Phase 1 — trend gate from CSV universe…")
+
+    def _ph1_progress(done, total):
+        _dip_cache["done"]  = done
+        _dip_cache["total"] = total
+
+    tickers    = dp.load_ticker_universe(CSV_FILE)
+    candidates = dp.get_dip_trend_fundamentals(tickers, min_mcap=MIN_DIP_MCAP, progress_cb=_ph1_progress)
+    print(f"[DIP] Phase 1 → {len(candidates)} candidates; starting Phase 2 (fresh-dip check)…")
+
+    _dip_cache["total"] = len(candidates)
+    _dip_cache["done"]  = 0
+    results: list[dict] = []
+    sector_drop_cache: dict = {}
+
+    for i, cand in enumerate(candidates, 1):
+        ticker = cand["ticker"]
+        _dip_cache["done"] = i
+        if i % 20 == 0:
+            print(f"  [{i}/{len(candidates)}] found={len(results)}")
+        try:
+            data = dp.get_history_daily(ticker, period="5y")
+            if data.empty or len(data) < 210:
+                continue
+            close = data["Close"].dropna()
+
+            dip = _current_dip_check(close)
+            if dip is None:
+                continue
+            tier, drop_pct, local_high, entry = dip
+            drop_lo, drop_hi = (DIP_DROP_LO, DIP_DROP_HI) if tier == "shallow" else (DIP_DEEP_LO, DIP_DEEP_HI)
+
+            rel = _historical_dip_reliability(close, drop_lo, drop_hi)
+            if rel is None:
+                continue
+            n_events, hit_rate, avg_days = rel
+
+            rsi_now   = float(_rsi_series(close).iloc[-1])
+            ma50_s    = close.rolling(50).mean()
+            ma200_s   = close.rolling(200).mean()
+            ma50      = float(ma50_s.iloc[-1]) if not pd.isna(ma50_s.iloc[-1]) else None
+            ma200     = float(ma200_s.iloc[-1]) if not pd.isna(ma200_s.iloc[-1]) else None
+            dist_ma50 = ((entry - ma50) / ma50 * 100) if ma50 else 0.0
+            trend_pts = _trend_strength_score(entry, ma50, ma200)
+
+            vol     = data["Volume"].dropna()
+            avg_vol = float(vol.iloc[-21:-1].mean()) if len(vol) >= 21 else float(vol.mean() or 0)
+            vol_ratio = float(vol.iloc[-1] / avg_vol) if avg_vol > 0 else 1.0
+
+            sector = cand["sector"]
+            if sector not in sector_drop_cache:
+                sector_drop_cache[sector] = _sector_recent_drop(sector)
+            sector_drop_pct = sector_drop_cache[sector]
+            idiosyncratic   = sector_drop_pct is not None and drop_pct > sector_drop_pct + 3.0
+
+            score = _dip_score(hit_rate, avg_days, rsi_now, dist_ma50, vol_ratio, idiosyncratic, trend_pts)
+
+            results.append({
+                "ticker":          ticker,
+                "ime":             cand["short_name"],
+                "sektor":          sector,
+                "cena":            round(entry, 2),
+                "tier":            tier,
+                "drop_pct":        round(drop_pct, 1),
+                "local_high":      round(local_high, 2),
+                "take_profit":     round(entry * 1.05, 2),
+                "hist_events":     n_events,
+                "hist_hit_rate":   hit_rate,
+                "hist_avg_days":   avg_days,
+                "rsi":             round(rsi_now, 1),
+                "dist_ma50":       round(dist_ma50, 1),
+                "above_ma200":     bool(ma200 and entry > ma200),
+                "vol_ratio":       round(vol_ratio, 2),
+                "idiosyncratic":   idiosyncratic,
+                "sector_drop_pct": round(sector_drop_pct, 1) if sector_drop_pct is not None else None,
+                "dip_score":       score,
+                "mcap":            _fmt_mcap(cand["mcap"]),
+            })
+        except Exception as e:
+            print(f"[DIP] {ticker} skipped: {type(e).__name__}: {e}")
+            continue
+
+    results.sort(key=lambda x: x["dip_score"], reverse=True)
+    _dip_cache.update({
+        "results":    results,
+        "updated_at": datetime.utcnow().isoformat() + "Z",
+    })
+    print(f"[DIP] Done — {len(results)} candidates.")
+
+
+@app.get("/api/dips/results")
+def get_dip_results():
+    return _dip_cache
+
+
+@app.post("/api/dips/scan")
+def scan_dips(background_tasks: BackgroundTasks):
+    if _dip_cache["scanning"]:
+        return {"message": "Dip scan already running"}
+    background_tasks.add_task(_run_dip_scan)
+    return {"message": "Dip capture scan started"}
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -3193,6 +3749,24 @@ async def api_bottom_train_status():
 
 _bottom_cache: dict = {"results": [], "updated_at": None, "scanning": False, "total": 0, "done": 0}
 
+def _load_bottom_cache():
+    if os.path.exists(BOTTOM_CACHE_FILE):
+        try:
+            with open(BOTTOM_CACHE_FILE, encoding="utf-8") as f:
+                saved = json.load(f)
+            _bottom_cache.update(saved)
+            _bottom_cache["scanning"] = False
+            print(f"[BOTTOM] Cache loaded — {len(_bottom_cache.get('results', []))} results")
+        except Exception as e:
+            print(f"[BOTTOM] Cache load failed: {e}")
+
+def _save_bottom_cache():
+    try:
+        with open(BOTTOM_CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump({k: v for k, v in _bottom_cache.items() if k != "scanning"}, f)
+    except Exception as e:
+        print(f"[BOTTOM] Cache save failed: {e}")
+
 
 def _run_bottom_scan(tickers: list[str], min_score: float = 0):
     _bottom_cache.update({"scanning": True, "total": len(tickers), "done": 0, "results": []})
@@ -3223,6 +3797,7 @@ def _run_bottom_scan(tickers: list[str], min_score: float = 0):
     results.sort(key=lambda x: x["score"], reverse=True)
     _bottom_cache.update({"results": results, "updated_at": datetime.now().isoformat(),
                           "scanning": False, "done": len(tickers), "total": len(tickers)})
+    _save_bottom_cache()
 
 
 @app.get("/api/bottom/analyze/{ticker}")

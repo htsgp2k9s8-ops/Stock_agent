@@ -369,6 +369,8 @@ tbody td{padding:6px 10px;vertical-align:middle}
         <div class="tn-dd-item" onclick="navTo('scanner')">Growth Radar</div>
         <div class="tn-dd-item" onclick="navTo('bottom')">Correction Finder</div>
         <div class="tn-dd-item" onclick="navTo('sell')">Sell Radar</div>
+        <div class="tn-dd-item" onclick="navTo('dividends')">Dividend Capture</div>
+        <div class="tn-dd-item" onclick="navTo('dips')">Dip Capture</div>
         <div class="tn-dd-item" onclick="navTo('stock')">Stock Analysis</div>
       </div>
     </div>
@@ -653,6 +655,36 @@ tbody td{padding:6px 10px;vertical-align:middle}
         <div class="chart-wrap"><div class="chart-title"><span>RSI (14w)</span><button class="btn-reset-zoom" id="rzoom-sell-rsi" onclick="resetZoom(_sellRsiChart,'rzoom-sell-rsi')">&#x21BA; Reset</button></div><div class="ch120"><canvas id="sell-s-chart-rsi" ondblclick="resetZoom(_sellRsiChart,'rzoom-sell-rsi')"></canvas></div></div>
       </div>
     </div>
+  </div>
+
+  <!-- ═══ DIVIDEND CAPTURE ══════════════════════════════════════════════════ -->
+  <div class="sec" id="sec-dividends">
+    <div class="toolbar" style="margin-bottom:14px">
+      <button class="btn" id="btn-div-scan" onclick="triggerDividendScan()">&#x25B6; Scan Now</button>
+      <span id="div-txt" style="font-size:11px;color:var(--muted)">No data — click Scan Now</span>
+      <span id="div-ts" style="font-size:10.5px;color:var(--muted)"></span>
+      <span id="div-cnt" style="color:var(--muted);font-size:11px"></span>
+    </div>
+    <div id="div-msg"></div>
+    <div class="tw"><table>
+      <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Ex-Date</th><th>Pay Date</th><th>Price</th><th>Yield</th><th>Div Amount</th><th>EPS Gr. YoY</th><th>RSI</th><th>Recovery Score</th></tr></thead>
+      <tbody id="div-tbody"><tr><td colspan="12" style="text-align:center;padding:30px;color:var(--muted)">Zaženite scan za prikaz rezultatov</td></tr></tbody>
+    </table></div>
+  </div>
+
+  <!-- ═══ DIP CAPTURE ═══════════════════════════════════════════════════════ -->
+  <div class="sec" id="sec-dips">
+    <div class="toolbar" style="margin-bottom:14px">
+      <button class="btn" id="btn-dip-scan" onclick="triggerDipScan()">&#x25B6; Scan Now</button>
+      <span id="dip-txt" style="font-size:11px;color:var(--muted)">No data — click Scan Now</span>
+      <span id="dip-ts" style="font-size:10.5px;color:var(--muted)"></span>
+      <span id="dip-cnt" style="color:var(--muted);font-size:11px"></span>
+    </div>
+    <div id="dip-msg"></div>
+    <div class="tw"><table>
+      <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Tier</th><th>Drop</th><th>Price</th><th>Take Profit</th><th>Hist. Hit Rate</th><th>RSI</th><th>Dip Score</th></tr></thead>
+      <tbody id="dip-tbody"><tr><td colspan="11" style="text-align:center;padding:30px;color:var(--muted)">Zaženite scan za prikaz rezultatov</td></tr></tbody>
+    </table></div>
   </div>
 
   <!-- ═══ SECTORS ════════════════════════════════════════════════════════════ -->
@@ -1011,8 +1043,8 @@ function setMsg(id,html,col){const el=document.getElementById(id);if(!el)return;
 
 /* ── navigation ──────────────────────────────────────────────────────────── */
 const NAV_T={scanner:'Growth Radar',stock:'Single Stock',portfolio:'Boring Million Portfolio',watchlist:'Watchlist',sell:'Sell Radar',sectors:'Sectors',calendar:'Calendar',bottom:'Correction Finder'};
-const NAV_L={scanner:loadScanner,stock:()=>{},feed:loadFeed,admin:()=>loadAdminPosts(''),myportfolio:()=>{},portfolio:loadPortfolio,watchlist:loadWatchlist,sell:loadSell,bottom:loadBottomOnNav,sectors:loadSectors,calendar:loadCalendar};
-const NAV_GROUP={feed:"feed",admin:"feed",scanner:"analysis",bottom:"analysis",sell:"analysis",stock:"analysis",portfolio:"portfolio",myportfolio:"portfolio",watchlist:"portfolio",sectors:"overview",calendar:"overview","cal-earnings":"overview","cal-economic":"overview","cal-dividends":"overview"};
+const NAV_L={scanner:loadScanner,stock:()=>{},feed:loadFeed,admin:()=>loadAdminPosts(''),myportfolio:()=>{},portfolio:loadPortfolio,watchlist:loadWatchlist,sell:loadSell,bottom:loadBottomOnNav,dividends:loadDividends,dips:loadDips,sectors:loadSectors,calendar:loadCalendar};
+const NAV_GROUP={feed:"feed",admin:"feed",scanner:"analysis",bottom:"analysis",sell:"analysis",dividends:"analysis",dips:"analysis",stock:"analysis",portfolio:"portfolio",myportfolio:"portfolio",watchlist:"portfolio",sectors:"overview",calendar:"overview","cal-earnings":"overview","cal-economic":"overview","cal-dividends":"overview"};
 function navTo(id){
   const calSubs=["cal-earnings","cal-economic","cal-dividends"];
   const isCalSub=calSubs.includes(id);
@@ -2232,6 +2264,110 @@ function switchTab(el,paneId,secId){
   const sec=document.getElementById(secId);
   sec.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active',b===el));
   sec.querySelectorAll('.tab-pane').forEach(p=>p.classList.toggle('active',p.id===paneId));
+}
+
+/* ═══ DIVIDEND CAPTURE ══════════════════════════════════════════════════════ */
+let _divPoll=null;
+function openDividendStock(ticker){
+  // Reuses the existing Stock Analysis flow (/api/analyze) instead of openStock(),
+  // since most dividend candidates (REITs, BDCs, utilities) don't pass the growth
+  // scanner's OGM>=65 filter and so aren't in its cache — openStock would 404.
+  navTo('stock');
+  const inp=document.getElementById('s-search');
+  if(inp)inp.value=ticker;
+  doAnalyze();
+}
+async function loadDividends(){
+  try{const r=await fetch(API+'/api/dividends/results');const d=await r.json();
+    if(d.scanning){
+      const done=d.done||0, total=d.total||0;
+      const progTxt = total>0 ? ` <span style="color:var(--muted);font-size:11px">${done} / ${total}</span>` : '';
+      document.getElementById('div-txt').innerHTML=`<span class="spin"></span>Skeniranje…${progTxt}`;
+      document.getElementById('btn-div-scan').disabled=true;
+      if(!_divPoll)_divPoll=setInterval(loadDividends,3000);
+    }else{
+      clearInterval(_divPoll);_divPoll=null;
+      document.getElementById('btn-div-scan').disabled=false;
+      const err=d.error;
+      if(err)document.getElementById('div-txt').innerHTML=`<span style="color:var(--red)">⚠ ${err}</span>`;
+      else if(d.updated_at){document.getElementById('div-txt').innerHTML=`<span style="color:var(--green)">✓ ${(d.results||[]).length} candidates</span>`;document.getElementById('div-ts').textContent=ts(d.updated_at);}
+      else{document.getElementById('div-txt').textContent='No data — click Scan Now';document.getElementById('div-ts').textContent='';}
+      renderDividendTable(d.results||[]);
+    }
+  }catch{}
+}
+async function triggerDividendScan(){
+  document.getElementById('btn-div-scan').disabled=true;
+  document.getElementById('div-txt').innerHTML='<span class="spin"></span>Zaganjam…';
+  try{
+    await fetch(API+'/api/dividends/scan',{method:'POST'});
+    loadDividends();
+  }catch{document.getElementById('btn-div-scan').disabled=false;}
+}
+function renderDividendTable(rows){
+  document.getElementById('div-cnt').textContent=rows.length?rows.length+' candidates':'';
+  if(!rows.length){document.getElementById('div-tbody').innerHTML='<tr><td colspan="12" style="text-align:center;padding:30px;color:var(--muted)">No results</td></tr>';return;}
+  document.getElementById('div-tbody').innerHTML=rows.map((s,i)=>`<tr onclick="openDividendStock('${s.ticker}')">
+    <td class="rn">#${i+1}</td><td><span class="tt">${s.ticker}</span></td><td>${s.ime||s.ticker}</td>
+    <td class="mt">${s.sektor||'—'}</td>
+    <td class="mt">${s.ex_date||'—'}</td><td class="mt">${s.pay_date||'—'}</td>
+    <td>$${fmtd(s.cena)}</td>
+    <td class="pos">${s.div_yield!=null?fmtd(s.div_yield,2)+' %':'—'}</td>
+    <td class="mt">${s.div_amount!=null?'$'+fmtd(s.div_amount,3):'—'}</td>
+    <td class="${pCls(s.eps_growth)}">${s.eps_growth!=null?sgn(s.eps_growth,1)+' %':'—'}</td>
+    <td class="mt">${s.rsi!=null?fmtd(s.rsi,1):'—'}</td>
+    <td>${ogmBar(s.recovery_score)}</td>
+  </tr>`).join('');
+}
+
+/* ═══ DIP CAPTURE ═══════════════════════════════════════════════════════════ */
+let _dipPoll=null;
+function tierBadge(t){
+  if(t==='deep')return'<span class="badge bo">DEEP</span>';
+  if(t==='shallow')return'<span class="badge bb">SHALLOW</span>';
+  return'—';
+}
+async function loadDips(){
+  try{const r=await fetch(API+'/api/dips/results');const d=await r.json();
+    if(d.scanning){
+      const done=d.done||0, total=d.total||0;
+      const progTxt = total>0 ? ` <span style="color:var(--muted);font-size:11px">${done} / ${total}</span>` : '';
+      document.getElementById('dip-txt').innerHTML=`<span class="spin"></span>Skeniranje…${progTxt}`;
+      document.getElementById('btn-dip-scan').disabled=true;
+      if(!_dipPoll)_dipPoll=setInterval(loadDips,3000);
+    }else{
+      clearInterval(_dipPoll);_dipPoll=null;
+      document.getElementById('btn-dip-scan').disabled=false;
+      const err=d.error;
+      if(err)document.getElementById('dip-txt').innerHTML=`<span style="color:var(--red)">⚠ ${err}</span>`;
+      else if(d.updated_at){document.getElementById('dip-txt').innerHTML=`<span style="color:var(--green)">✓ ${(d.results||[]).length} candidates</span>`;document.getElementById('dip-ts').textContent=ts(d.updated_at);}
+      else{document.getElementById('dip-txt').textContent='No data — click Scan Now';document.getElementById('dip-ts').textContent='';}
+      renderDipTable(d.results||[]);
+    }
+  }catch{}
+}
+async function triggerDipScan(){
+  document.getElementById('btn-dip-scan').disabled=true;
+  document.getElementById('dip-txt').innerHTML='<span class="spin"></span>Zaganjam…';
+  try{
+    await fetch(API+'/api/dips/scan',{method:'POST'});
+    loadDips();
+  }catch{document.getElementById('btn-dip-scan').disabled=false;}
+}
+function renderDipTable(rows){
+  document.getElementById('dip-cnt').textContent=rows.length?rows.length+' candidates':'';
+  if(!rows.length){document.getElementById('dip-tbody').innerHTML='<tr><td colspan="11" style="text-align:center;padding:30px;color:var(--muted)">No results</td></tr>';return;}
+  document.getElementById('dip-tbody').innerHTML=rows.map((s,i)=>`<tr onclick="openDividendStock('${s.ticker}')">
+    <td class="rn">#${i+1}</td><td><span class="tt">${s.ticker}</span></td><td>${s.ime||s.ticker}</td>
+    <td class="mt">${s.sektor||'—'}</td>
+    <td>${tierBadge(s.tier)}</td>
+    <td class="neg">-${fmtd(s.drop_pct,1)} %${s.idiosyncratic?' <span title="Padla bolj kot sektor — mogoče lastno-specifično tveganje" style="color:var(--orange)">&#9888;</span>':''}</td>
+    <td>$${fmtd(s.cena)}</td>
+    <td class="pos">$${fmtd(s.take_profit)}</td>
+    <td class="mt">${s.hist_hit_rate!=null?fmtd(s.hist_hit_rate,0)+' % (n='+s.hist_events+')':'—'}</td>
+    <td class="mt">${s.rsi!=null?fmtd(s.rsi,1):'—'}</td>
+    <td>${ogmBar(s.dip_score)}</td>
+  </tr>`).join('');
 }
 
 async function loadSell(){

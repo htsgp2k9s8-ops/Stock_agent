@@ -115,6 +115,92 @@ def _yf_scanner_fundamentals(tickers, min_mcap, min_rev_growth, progress_cb):
     return candidates
 
 
+def get_dividend_fundamentals(tickers, min_yield, max_yield, min_mcap, progress_cb=None):
+    """Phase 1 za Dividend Capture: filtrira CSV univerzum po dividend yield
+    razponu + mcap floor. Isti zanesljivostni vzorec kot _yf_scanner_fundamentals
+    (per-call timeout prek _yf_call, brez batch/yahooquery odvisnosti).
+    Izloči prednostne delnice/obveznice (ticker vsebuje '-') in ne-EQUITY
+    instrumente (zaprti skladi ipd. imajo drugačen quoteType).
+    """
+    def _sf(v):
+        try:
+            return float(v) if v is not None else None
+        except Exception:
+            return None
+
+    candidates = []
+    total = len(tickers)
+    for i, tk in enumerate(tickers):
+        if progress_cb and i % 10 == 0:
+            progress_cb(i, total)
+        if "-" in tk:
+            continue
+        try:
+            info = _yf_call(lambda tk=tk: yf.Ticker(tk.upper()).info, default=None)
+            if info is None or info.get("quoteType") != "EQUITY":
+                continue
+            yld = _sf(info.get("dividendYield"))
+            if yld is None or not (min_yield <= yld <= max_yield):
+                continue
+            mc = info.get("marketCap")
+            if mc is None:
+                mc = _yf_call(lambda tk=tk: yf.Ticker(tk.upper()).fast_info.market_cap, timeout=8, default=None)
+            if mc is None or mc < min_mcap:
+                continue
+            candidates.append({
+                "ticker":       tk,
+                "mcap":         mc,
+                "div_yield":    yld,
+                "div_rate":     _sf(info.get("dividendRate")) or 0.0,
+                "eps_growth":   _sf(info.get("earningsQuarterlyGrowth")) or _sf(info.get("earningsGrowth")),
+                "short_name":   info.get("shortName") or info.get("longName") or tk,
+                "sector":       info.get("sector") or "N/A",
+            })
+        except Exception as e:
+            print(f"[DP] div {tk}: {e}")
+        time.sleep(0.15)
+    if progress_cb:
+        progress_cb(total, total)
+    return candidates
+
+
+def get_dip_trend_fundamentals(tickers, min_mcap, progress_cb=None):
+    """Phase 1 za Dip Capture (short-term buy-the-dip scanner): cheap mcap-only
+    liquidity filter. Trend/momentum classification (above 200d MA, or a
+    recent rally well off the 52-week low) is NOT done here anymore — it needs
+    the actual daily price series to be correct (a stock like ADSK rallied
+    +39% off its 52w low, then partly reversed; checking "is TODAY'S price
+    still >=25% above the low" — the only thing a .info snapshot supports —
+    fails exactly the case it's meant to catch, since the pullback itself eats
+    the cushion). That logic now lives in Phase 2 (_current_dip_check in
+    backend.py), which already fetches full daily bars for every candidate.
+    """
+    candidates = []
+    total = len(tickers)
+    for i, tk in enumerate(tickers):
+        if progress_cb and i % 10 == 0:
+            progress_cb(i, total)
+        try:
+            info = _yf_call(lambda tk=tk: yf.Ticker(tk.upper()).info, default=None)
+            if info is None:
+                continue
+            mc = info.get("marketCap")
+            if mc is None or mc < min_mcap:
+                continue
+            candidates.append({
+                "ticker":     tk,
+                "mcap":       mc,
+                "short_name": info.get("shortName") or info.get("longName") or tk,
+                "sector":     info.get("sector") or "N/A",
+            })
+        except Exception as e:
+            print(f"[DP] dip {tk}: {e}")
+        time.sleep(0.15)
+    if progress_cb:
+        progress_cb(total, total)
+    return candidates
+
+
 def _yq_scanner_fundamentals(tickers, min_mcap, min_rev_growth, progress_cb):
     """Yahooquery batch implementacija Phase 1."""
     from yahooquery import Ticker as YQTicker
