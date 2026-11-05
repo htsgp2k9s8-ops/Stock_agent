@@ -76,6 +76,21 @@ GM_SECTOR_RANGES = {
 GM_DEFAULT_BREAKS = [25, 35, 45, 55, 65]
 GM_DEFAULT_POINTS = [0.0, 2.0, 5.0, 8.0, 10.0]
 
+# Fair Price: sectors whose reported YoY revenue/EPS growth is largely commodity-price
+# or capex-cycle driven, not durable demand — growth premium is dampened, not trusted
+# at face value.
+FAIR_PRICE_CYCLICAL_SECTORS = {"Energy", "Basic Materials", "Industrials"}
+
+# Financial Services spans radically different margin profiles under one GICS
+# label — banks (~0% "gross margin" in yfinance terms, XLF-anchored ~15x P/E) vs
+# payment networks/rating agencies/index providers (~70-100% margin, real market
+# P/E 25-35x). XLF's bank-heavy average anchors everyone too low; amplify the
+# quality weight here so margin (which already cleanly separates the two groups)
+# does more of the work instead of pricing Mastercard like a bank.
+FAIR_PRICE_QUALITY_AMPLIFIED_SECTORS = {"Financial Services": 1.8}
+
+_sector_pe_cache: dict = {}   # sector ETF trailingPE, cached per process (refreshed by restart)
+
 CACHE_FILE        = "ogm_cache.json"
 MCAP_CACHE_FILE   = "mcap_cache.json"
 MCAP_CACHE_MAX_AGE = 7 * 24 * 3600   # 7 days
@@ -1422,6 +1437,94 @@ def _score_gross_margin(gm_pct: float, sector: str | None) -> float:
     return float(np.interp(gm_pct, GM_DEFAULT_BREAKS, GM_DEFAULT_POINTS))
 
 
+def _sector_base_pe(sector: str | None) -> float:
+    """Sector ETF trailing P/E — a live, self-updating anchor instead of a fixed
+    constant (fixes the core flaw of Graham-style formulas, whose constants were
+    fit to 1960s market conditions and never move with rate/valuation regimes)."""
+    etf = SECTOR_ETF_MAP.get(sector or "")
+    if not etf:
+        return 20.0
+    if etf not in _sector_pe_cache:
+        try:
+            info = dp._yf_call(lambda: yf.Ticker(etf).info, default={}) or {}
+            pe = info.get("trailingPE")
+            _sector_pe_cache[etf] = float(pe) if pe else 20.0
+        except Exception:
+            _sector_pe_cache[etf] = 20.0
+    return _sector_pe_cache[etf]
+
+
+def _fair_price(info: dict, sector, rev_growth, eps_growth, gross_margin, peg, trailing_pe):
+    """Custom growth-adjusted fair value estimate — independent of the OGM score.
+
+    Fair_PE = (sector base P/E x 0.70) + growth premium (capped, cyclical-dampened)
+              + quality premium (sector-aware gross margin) + richness self-correction (PEG)
+    Fair_Price = normalized EPS x Fair_PE
+
+    The 0.70 haircut avoids double-counting: a sector ETF's trailing P/E is cap-weighted
+    (skewed to its biggest/priciest names) and already embeds sector-average growth/quality,
+    so premiums below aren't stacked on top of premiums the base already contains.
+    """
+    # REITs are priced on P/FFO in practice, not P/E — GAAP net income is
+    # structurally distorted by real-estate depreciation that rarely reflects
+    # actual value loss. A P/E-based fair value for a REIT measures the wrong
+    # thing, so it's better to show nothing than a confidently wrong number.
+    if sector == "Real Estate":
+        return None
+
+    eps_t = _safe(info.get("trailingEps"))
+    eps_f = _safe(info.get("forwardEps"))
+    # A negative trailing EPS (pre-GAAP-profitability growth companies) makes
+    # P/E math inherently unstable regardless of a positive forward estimate —
+    # same reasoning as REITs above: don't produce a number the method can't support.
+    if eps_t <= 0:
+        return None
+    eps_norm = 0.6 * eps_t + 0.4 * eps_f if eps_f > 0 else eps_t
+    if eps_norm <= 0:
+        return None
+
+    # Each growth input capped individually BEFORE blending — a single distorted
+    # quarter (base effects, one-off comps, restatements) must not dominate the blend.
+    rev_g = float(np.clip(rev_growth if rev_growth is not None else 0.0, -0.20, 0.40))
+    eps_g = float(np.clip(eps_growth if eps_growth is not None else 0.0, -0.20, 0.40))
+    g_blend = 0.75 * rev_g + 0.25 * eps_g
+
+    base_pe   = _sector_base_pe(sector) * 0.70
+    growth_pe = float(np.interp(g_blend * 100, [0, 10, 20, 35, 50], [0, 3, 6, 9, 12]))
+    if sector in FAIR_PRICE_CYCLICAL_SECTORS:
+        growth_pe *= 0.5
+    qmult      = FAIR_PRICE_QUALITY_AMPLIFIED_SECTORS.get(sector, 0.6)
+    quality_pe = _score_gross_margin((gross_margin or 0.0) * 100, sector) * qmult
+
+    # A PEG that yfinance itself reports can still be a data artifact — earnings
+    # growth near zero (or negative) makes P/E-over-growth blow up to absurd values
+    # (e.g. a company with -67% earnings growth showing "PEG 143"). Anything past
+    # 10 is treated as unreliable rather than trusted as "extremely overpriced".
+    # Same guard on the derived fallback: g_blend must be meaningfully positive
+    # (>3%) before it's trusted as a divisor, for the same reason.
+    if peg and 0 < peg < 10:
+        peg_actual = peg
+    elif g_blend > 0.03 and trailing_pe and trailing_pe > 0:
+        peg_actual = trailing_pe / (g_blend * 100)
+    else:
+        peg_actual = 3.0
+    richness_pe = float(np.interp(peg_actual, [0.5, 1.0, 1.5, 2.5, 4.0], [6, 0, -6, -14, -22]))
+
+    # Richness is a DISCOUNT on an already-built-up valuation, not an independent
+    # force — it must never be able to wipe fair_pe out on its own. Without this,
+    # a stock with genuinely low reported gross margin (e.g. Costco: ~13%, a real
+    # feature of its membership-fee business model, not a data error) gets zero
+    # quality premium, and a merely-elevated PEG then floors fair_pe to the 5.0
+    # clamp — producing nonsense like "fair price is 1/9th of the real price".
+    # Capping the discount at 60% of the pre-richness build-up keeps richness
+    # a moderating force instead of a dominating one.
+    pre_richness = base_pe + growth_pe + quality_pe
+    richness_pe  = max(richness_pe, -pre_richness * 0.6)
+
+    fair_pe = float(np.clip(pre_richness + richness_pe, 5, 80))
+    return round(eps_norm * fair_pe, 2)
+
+
 def _fmt_mcap(mcap):
     if not mcap or pd.isna(mcap):
         return "N/A"
@@ -1710,6 +1813,16 @@ def _run_scan_inner(scan_date_str: str | None = None):
             elif rev_growth is not None and rev_growth >= SUPER_GROWTH: status = "SUPER-GROWTH TARGET"
             else:                                 status = "BUY"
 
+            # ── Fair price (custom, independent of OGM score) ──────────────────
+            try:
+                info_fp = dp._yf_call(lambda t=ticker: yf.Ticker(t.upper()).info, default={}) or {}
+                fair_price = _fair_price(
+                    info_fp, cand["sector"], rev_growth, eps_growth,
+                    gross_margin, peg, info_fp.get("trailingPE"),
+                )
+            except Exception:
+                fair_price = None
+
             # ── Assemble output ───────────────────────────────────────────────
             summary = {
                 "ticker":       ticker,
@@ -1718,6 +1831,7 @@ def _run_scan_inner(scan_date_str: str | None = None):
                 "ogm":          round(ogm_now, 1),
                 "status":       status,
                 "cena":         round(price_now, 2),
+                "fair_price":   fair_price,
                 "target_price": round(cand["target_price"], 2),
                 "mcap":         _fmt_mcap(mcap_raw or mcap),
                 "rev_growth":   round(rev_growth * 100, 1) if rev_growth is not None else None,
