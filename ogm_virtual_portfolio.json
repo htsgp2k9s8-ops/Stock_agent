@@ -1,5 +1,5 @@
 {
-  "cash": 0.17,
+  "cash": 0.15,
   "starting_cash": 50000.0,
   "created": "2026-06-25",
   "positions": {
@@ -116,17 +116,6 @@
         "ogm_score": 72.8
       }
     ],
-    "PLTR": [
-      {
-        "shares": 132.15859,
-        "cost_basis": 113.5,
-        "invested": 15000.0,
-        "open_date": "2026-06-25",
-        "company": "Palantir Technologies Inc.",
-        "sector": "Technology",
-        "ogm_score": 65.3
-      }
-    ],
     "SPGI": [
       {
         "shares": 37.280974,
@@ -193,15 +182,50 @@
         "ogm_score": 72.4
       }
     ],
-    "ADSK": [
+    "VST": [
       {
-        "shares": 28.312343,
-        "cost_basis": 218.35,
-        "invested": 6182.0,
-        "open_date": "2026-07-17",
-        "company": "Autodesk, Inc.",
-        "sector": "Technology",
-        "ogm_score": 93.6
+        "shares": 0.123646,
+        "cost_basis": 139.915,
+        "invested": 17.3,
+        "open_date": "2026-09-02",
+        "company": "Vistra Corp.",
+        "sector": "Utilities",
+        "ogm_score": 37.4,
+        "target_price": 220.0
+      },
+      {
+        "shares": 123.694377,
+        "cost_basis": 139.78,
+        "invested": 17290.0,
+        "open_date": "2026-09-02",
+        "company": "Vistra Corp.",
+        "sector": "Utilities",
+        "ogm_score": 37.4,
+        "target_price": 220.0
+      }
+    ],
+    "BKNG": [
+      {
+        "shares": 64.246707,
+        "cost_basis": 155.65,
+        "invested": 10000.0,
+        "open_date": "2026-10-07",
+        "company": "Booking Holdings Inc. Common St",
+        "sector": "Consumer Cyclical",
+        "ogm_score": 92.8,
+        "target_price": 230.0
+      }
+    ],
+    "SYK": [
+      {
+        "shares": 14.368374,
+        "cost_basis": 278.25,
+        "invested": 3998.0,
+        "open_date": "2026-10-07",
+        "company": "Stryker Corporation",
+        "sector": "Healthcare",
+        "ogm_score": 90.1,
+        "target_price": 350.0
       }
     ]
   },
@@ -249,6 +273,39 @@
       "invested": 4999.93,
       "proceeds": 56216.5,
       "ogm_score": 88.8
+    },
+    {
+      "ticker": "ADSK",
+      "buy_date": "2026-07-17",
+      "sell_date": "2026-09-02",
+      "shares": 28.312343,
+      "buy_price": 218.35,
+      "sell_price": 244.225,
+      "invested": 6182.0,
+      "proceeds": 6914.58,
+      "ogm_score": 93.6
+    },
+    {
+      "ticker": "PLTR",
+      "buy_date": "2026-06-25",
+      "sell_date": "2026-09-02",
+      "shares": 60.0,
+      "buy_price": 113.5,
+      "sell_price": 173.295,
+      "invested": 6810.0,
+      "proceeds": 10397.7,
+      "ogm_score": 65.3
+    },
+    {
+      "ticker": "PLTR",
+      "buy_date": "2026-06-25",
+      "sell_date": "2026-10-07",
+      "shares": 72.15859,
+      "buy_price": 113.5,
+      "sell_price": 193.9201,
+      "invested": 8190.0,
+      "proceeds": 13993.0,
+      "ogm_score": 65.3
     }
   ]
 }

@@ -67,3 +67,9 @@ moje_globalne_delnice_50.csv
 
 # Scan cache — regenerated daily, must not overwrite fresh data on deploy
 ogm_cache.json
+sell_cache.json
+bottom_cache.json
+dividend_cache.json
+dip_cache.json
+mcap_cache.json
+sec_cik_cache.json
