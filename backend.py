@@ -463,14 +463,18 @@ def _load_cache():
 # ═══════════════════════════════════════════════════════════════════════════════
 
 @app.get("/")
-def serve_landing():
-    return FileResponse("landing.html", media_type="text/html")
+def serve_root():
+    return FileResponse("dashboard.html", media_type="text/html",
+                        headers={"Cache-Control": "no-cache, no-store, must-revalidate",
+                                 "Pragma": "no-cache", "Expires": "0"})
 
 
 @app.get("/dashboard")
 def serve_dashboard():
     """Serve the dashboard HTML — works locally and via ngrok/cloud."""
-    return FileResponse("dashboard.html", media_type="text/html")
+    return FileResponse("dashboard.html", media_type="text/html",
+                        headers={"Cache-Control": "no-cache, no-store, must-revalidate",
+                                 "Pragma": "no-cache", "Expires": "0"})
 
 
 @app.get("/logo.png")
