@@ -62,8 +62,20 @@ app.add_middleware(
 CSV_FILE          = "moje_globalne_delnice.csv"
 MIN_MARKET_CAP    = 20_000_000_000
 MEGA_CAP          = 200_000_000_000
-MIN_REV_GROWTH    = 0.10
+MIN_REV_GROWTH    = 0.05
 SUPER_GROWTH      = 0.50
+
+# Gross-margin scoring is sector-aware: default curve is calibrated for tech-like
+# margins (25–65%), which structurally locks out low-margin sectors. Sectors listed
+# here use their own (lo%, hi%) linear range instead — lo% → 0 pts, hi% → 10 pts (max),
+# flat below lo and above hi.
+GM_SECTOR_RANGES = {
+    "Energy":    (10.0, 30.0),
+    "Utilities": (10.0, 30.0),
+}
+GM_DEFAULT_BREAKS = [25, 35, 45, 55, 65]
+GM_DEFAULT_POINTS = [0.0, 2.0, 5.0, 8.0, 10.0]
+
 CACHE_FILE        = "ogm_cache.json"
 MCAP_CACHE_FILE   = "mcap_cache.json"
 MCAP_CACHE_MAX_AGE = 7 * 24 * 3600   # 7 days
@@ -513,7 +525,7 @@ def analyze_stock(ticker: str):
         gm_pct       = gross_margin * 100
         t_eps        = float(np.interp(eps_pct,  [0.0, 8.0, 16.5, 22.0, 30.0], [0.0, 5.0, 14.0, 20.0, 20.0]))
         t_peg        = float(np.interp(peg_val,  [0.4, 0.8,  1.2,  1.6,  2.0], [15.0, 13.0, 10.0,  5.0,  0.0]))
-        t_mar        = float(np.interp(gm_pct,   [25,  35,   45,   55,   65],  [0.0,  2.0,  5.0,   8.0, 10.0]))
+        t_mar        = _score_gross_margin(gm_pct, info.get("sector"))
         base         = min(45.0, t_eps + t_peg + t_mar)
         ogm_arr      = np.clip(tocke_ma + tocke_rsi + base, 0, 100)
         ogm_now      = float(ogm_arr[-1])
@@ -544,7 +556,7 @@ def analyze_stock(ticker: str):
         if not mcap or mcap < MIN_MARKET_CAP:
             filter_issues.append(f"Market cap too small ({_fmt_mcap(mcap)} < $20B)")
         if rev_growth < MIN_REV_GROWTH:
-            filter_issues.append(f"Revenue growth too low ({rev_growth*100:.1f}% < 10%)")
+            filter_issues.append(f"Revenue growth too low ({rev_growth*100:.1f}% < 5%)")
         if ogm_now < 65.0:
             filter_issues.append(f"OGM score too low ({ogm_now:.1f} < 65)")
 
@@ -1397,6 +1409,19 @@ def _safe(v, default=0.0):
         return default
 
 
+def _score_gross_margin(gm_pct: float, sector: str | None) -> float:
+    """Gross-margin points (0–10), sector-aware.
+    Energy/Utilities run structurally lower margins than tech, so they get their
+    own linear range (see GM_SECTOR_RANGES) instead of being locked out of max
+    points by the default tech-calibrated curve.
+    """
+    rng = GM_SECTOR_RANGES.get(sector or "")
+    if rng:
+        lo, hi = rng
+        return float(np.interp(gm_pct, [lo, hi], [0.0, 10.0]))
+    return float(np.interp(gm_pct, GM_DEFAULT_BREAKS, GM_DEFAULT_POINTS))
+
+
 def _fmt_mcap(mcap):
     if not mcap or pd.isna(mcap):
         return "N/A"
@@ -1654,7 +1679,7 @@ def _run_scan_inner(scan_date_str: str | None = None):
             gm_pct       = gross_margin * 100
             tocke_eps    = float(np.interp(eps_pct,  [0.0, 8.0, 16.5, 22.0, 30.0], [0.0, 5.0, 14.0, 20.0, 20.0]))
             tocke_peg    = float(np.interp(peg_val,  [0.4, 0.8,  1.2,  1.6,  2.0], [15.0, 13.0, 10.0,  5.0,  0.0]))
-            tocke_margin = float(np.interp(gm_pct,   [25,  35,   45,   55,   65],  [0.0,  2.0,   5.0,   8.0, 10.0]))
+            tocke_margin = _score_gross_margin(gm_pct, cand["sector"])
             base         = min(45.0, tocke_eps + tocke_peg + tocke_margin)
 
             ogm_arr = np.clip(tocke_ma + tocke_rsi + base, 0, 100)
@@ -1997,7 +2022,7 @@ def _ogm_at_date(ticker: str, buy_date: str, info: dict | None = None) -> float 
         base = min(45.0,
             float(np.interp(eps_pct,  [0,8,16.5,22,30],      [0,5,14,20,20])) +
             float(np.interp(peg_val,  [0.4,0.8,1.2,1.6,2.0], [15,13,10,5,0])) +
-            float(np.interp(gm_pct,   [25,35,45,55,65],       [0,2,5,8,10]))
+            _score_gross_margin(gm_pct, info.get("sector"))
         )
         return round(float(np.clip(tocke_ma + tocke_rsi + base, 0, 100)[-1]), 1)
     except Exception:
@@ -2251,7 +2276,7 @@ def _run_watchlist(tickers: list[str], scan_date_str: str | None = None):
             gm_pct       = gross_margin * 100
             tocke_eps    = float(np.interp(eps_pct,  [0.0, 8.0, 16.5, 22.0, 30.0], [0.0, 5.0, 14.0, 20.0, 20.0]))
             tocke_peg    = float(np.interp(peg_val,  [0.4, 0.8,  1.2,  1.6,  2.0], [15.0, 13.0, 10.0, 5.0, 0.0]))
-            tocke_margin = float(np.interp(gm_pct,   [25,  35,   45,   55,   65],  [0.0,  2.0,  5.0,  8.0, 10.0]))
+            tocke_margin = _score_gross_margin(gm_pct, info.get("sector"))
             base         = min(45.0, tocke_eps + tocke_peg + tocke_margin)
             ogm_arr      = np.clip(tocke_ma + tocke_rsi + base, 0, 100)
             ogm_now      = float(ogm_arr[-1])
@@ -3033,7 +3058,8 @@ def _run_bottom_scan(tickers: list[str], min_score: float = 0):
     for ticker in tickers:
         try:
             d = _bottom_analyze_ticker(ticker)
-            if d["score"] >= min_score:
+            rev = d.get("rev_growth")
+            if d["score"] >= min_score and (rev is None or rev >= 0.05):
                 results.append({
                     "ticker":     d["ticker"],
                     "ime":        d["ime"],
