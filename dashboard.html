@@ -985,6 +985,13 @@ function sBadge(s){
   const m={'STRONG BUY':'bg','BUY':'bb','SUPER-GROWTH TARGET':'by','WARNING (FALLING PHASE)':'bo','WARNING (POD MA)':'bo','BLOW-OFF TOP':'br','SELL — KLIMAKS PADEC':'br','SELL — ZLOM 10w MA':'br','PREGRETO':'bo','NATEGNJENO':'by','VARNO':'bg'};
   return`<span class="badge ${m[s]||'bx'}">${s}</span>`;
 }
+function rankChangeBadge(v){
+  // Positions gained/lost on the OGM leaderboard vs last week's snapshot.
+  // null = new entrant or no prior week saved yet; 0 = unchanged, shown as nothing.
+  if(v==null||v===0)return'';
+  const up=v>0;
+  return`<span class="${up?'pos':'neg'}" style="font-size:11px;font-weight:600;margin-left:6px;white-space:nowrap">${up?'▲':'▼'}${Math.abs(v)}</span>`;
+}
 function ogmBar(v,inv){
   const pct=Math.min(v,100);
   let col=inv?(v>=85?'var(--red)':v>=60?'var(--orange)':v>=40?'var(--yellow)':'var(--green)'):(v>=80?'var(--green)':v>=65?'var(--a2)':'var(--yellow)');
@@ -1401,7 +1408,7 @@ function renderScanTable(stocks){
   document.getElementById('scan-cnt').textContent=stocks.length?stocks.length+' stocks':'';
   if(!stocks.length){document.getElementById('scan-tbody').innerHTML='<tr><td colspan="14" style="text-align:center;padding:30px;color:var(--muted)">No results</td></tr>';return;}
   document.getElementById('scan-tbody').innerHTML=stocks.map((s,i)=>`<tr onclick="openStock('${s.ticker}')">
-    <td class="rn">#${i+1}</td><td><span class="tt">${s.ticker}</span></td><td>${s.ime||s.ticker}</td>
+    <td class="rn">#${i+1}</td><td><span class="tt">${s.ticker}</span>${rankChangeBadge(s.rank_change)}</td><td>${s.ime||s.ticker}</td>
     <td class="mt">${s.sektor||'—'}</td><td class="mt">${s.mcap||'—'}</td>
     <td class="${pCls(s.rev_growth)}">${s.rev_growth!=null?fmtd(s.rev_growth,1)+' %':'—'}</td>
     <td>${distCell(s.dist_ma,s.ma_type,s.dist_ma200)}</td><td>$${fmtd(s.cena)}</td>

@@ -589,12 +589,13 @@ def analyze_stock(ticker: str):
         vol_buy  = [int(v) if float(close.iloc[i]) >= float(close_shift.iloc[i]) else 0 for i, v in enumerate(raw_vol)]
         vol_sell = [int(v) if float(close.iloc[i]) <  float(close_shift.iloc[i]) else 0 for i, v in enumerate(raw_vol)]
 
-        # 1M / YTD returns
+        # 1M / YTD / 3Y returns
         donos_1m  = (price_now / float(close.iloc[-5])  - 1) * 100 if len(close) >= 5  else 0.0
         donos_ytd_val = 0.0
         ytd_idx = close.index[close.index.year == datetime.now().year]
         if len(ytd_idx) > 0:
             donos_ytd_val = (price_now / float(close.loc[ytd_idx[0]]) - 1) * 100
+        donos_3y_val = (price_now / float(close.iloc[-157]) - 1) * 100 if len(close) >= 157 else None
 
         # Annual returns
         annual_returns = {}
@@ -667,6 +668,7 @@ def analyze_stock(ticker: str):
             "rev_growth":     round(rev_growth * 100, 1),
             "donos_1m":       round(donos_1m, 1),
             "donos_ytd":      round(donos_ytd_val, 1),
+            "donos_3y":       round(donos_3y_val, 1) if donos_3y_val is not None else None,
             "rsi":            round(float(rsi_arr[-1]), 1),
             "passes_filters": len(filter_issues) == 0,
             "filter_issues":  filter_issues,
@@ -1876,6 +1878,8 @@ def _run_scan_inner(scan_date_str: str | None = None):
             continue
 
     stocks.sort(key=lambda x: x["ogm"], reverse=True)
+    if scan_date is None:
+        _compute_rank_changes(stocks)
     sectors = _fetch_sectors(scan_date)
 
     _cache.update({
@@ -1898,6 +1902,30 @@ def _run_scan_inner(scan_date_str: str | None = None):
     # Save weekly backlog snapshot (only for live scans, not historical)
     if scan_date is None:
         _save_weekly_snapshot(stocks)
+
+
+def _compute_rank_changes(stocks: list) -> None:
+    """Sets stock["rank_change"] = leaderboard positions gained (+) or lost (-)
+    vs the most recent PRIOR weekly snapshot in growth_radar_history.json — not
+    vs an earlier scan from today, always vs last week's saved position. None
+    when the stock wasn't in that snapshot (new entrant) or no prior week exists.
+    Mutates `stocks` in place; assumes it's already sorted by OGM descending.
+    """
+    this_week = datetime.utcnow().strftime("%G-W%V")
+    old_ranks: dict = {}
+    if os.path.exists(RADAR_HISTORY_FILE):
+        try:
+            with open(RADAR_HISTORY_FILE, encoding="utf-8") as f:
+                history = json.load(f)
+            prev = next((w for w in history if w.get("week") != this_week), None)
+            if prev:
+                old_ranks = {s["ticker"]: i + 1 for i, s in enumerate(prev.get("stocks", []))}
+        except Exception:
+            pass
+
+    for i, s in enumerate(stocks):
+        old_rank = old_ranks.get(s["ticker"])
+        s["rank_change"] = (old_rank - (i + 1)) if old_rank is not None else None
 
 
 def _save_weekly_snapshot(stocks: list):
