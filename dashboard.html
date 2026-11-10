@@ -1030,7 +1030,7 @@ function ogmBar(v,inv){
   return`<div class="ob"><span class="on" style="color:${col}">${v.toFixed(1)}</span><div class="obg"><div class="obf" style="width:${pct}%;background:${col}"></div></div></div>`;
 }
 function peCell(s){
-  // Trailing P/E vs benchmark index (Tech → NDX, Industrials/Energy → DJIA, rest → SPX).
+  // Trailing P/E vs benchmark index (Tech/Comm. Services → NDX, Industrials/Energy → DJIA, rest → SPX).
   // Green = cheaper than the index. Snapshots saved before this column existed → "—".
   if(s.pe==null)return'<span class="mt">—</span>';
   if(s.pe_vs_index==null)return`${fmtd(s.pe,1)}<br><span class="mt">(${s.pe_index||'index'} n/a)</span>`;

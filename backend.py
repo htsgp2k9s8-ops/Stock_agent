@@ -187,7 +187,8 @@ SECTOR_ETF_MAP = {
 # against. Yahoo carries no P/E for the indices themselves (^NDX/^GSPC/^DJI return
 # None), so their tracking ETFs stand in — an ETF's trailingPE is its holdings'
 # aggregate P/E, i.e. the index P/E.
-PE_INDEX_ETF_BY_SECTOR = {"Technology": "QQQ", "Industrials": "DIA", "Energy": "DIA"}
+PE_INDEX_ETF_BY_SECTOR = {"Technology": "QQQ", "Communication Services": "QQQ",
+                          "Industrials": "DIA", "Energy": "DIA"}
 PE_INDEX_DEFAULT_ETF   = "SPY"
 PE_INDEX_LABEL         = {"QQQ": "NDX", "SPY": "SPX", "DIA": "DJIA"}
 
@@ -1909,7 +1910,7 @@ def _run_scan_inner(scan_date_str: str | None = None):
             except Exception:
                 fair_price = None
 
-            # ── P/E vs index (Technology → Nasdaq-100, Industrials/Energy → Dow 30,
+            # ── P/E vs index (Technology/Comm. Services → Nasdaq-100, Industrials/Energy → Dow 30,
             #    everything else → S&P 500); % premium (+) or discount (−) ─────
             pe_now    = _valid_pe(info_fp.get("trailingPE"))
             idx_etf   = PE_INDEX_ETF_BY_SECTOR.get(cand["sector"], PE_INDEX_DEFAULT_ETF)
