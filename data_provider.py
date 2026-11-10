@@ -307,6 +307,35 @@ def _fmp_scanner_fundamentals(min_mcap, min_rev_growth, progress_cb):
     return candidates
 
 
+def get_cashflow_ttm(ticker: str) -> dict:
+    """Free cash flow and net income over the last 12 months, from Yahoo's cash-flow
+    statement: {"fcf": 127.0e9, "net_income": 192.9e9}. Falls back to the last
+    fiscal year when Yahoo has no trailing figures; {} if unavailable. Both come
+    from the same statement and period, so FCF / net income compares like with like.
+
+    Not info["freeCashflow"]: Yahoo fills that with "levered free cash flow", a
+    different formula (NVDA, Nov 2026: 41.8 B vs 127 B operating cash flow − capex).
+    Stays on Yahoo even with USE_FMP=true: fmp.py has no cash-flow statement yet.
+    """
+    t = yf.Ticker(ticker.upper())
+
+    def _fetch(freq):
+        # "trailing" = Yahoo's own TTM; unlike summing quarters it also works for
+        # half-year reporters (BHP has no quarterly statement at all)
+        df = t.get_cashflow(freq=freq)
+        if df is None or df.empty:
+            return None
+        col = df[max(df.columns)]
+        fcf, ni = col.get("FreeCashFlow"), col.get("NetIncomeFromContinuingOperations")
+        return None if pd.isna(fcf) or pd.isna(ni) else {"fcf": float(fcf), "net_income": float(ni)}
+
+    for freq in ("trailing", "yearly"):
+        out = _yf_call(lambda f=freq: _fetch(f), timeout=10, default=None)
+        if out:
+            return out
+    return {}
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # NAPOVEDI ANALITIKOV
 # ═══════════════════════════════════════════════════════════════════════════════

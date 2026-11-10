@@ -687,6 +687,7 @@ def analyze_stock(ticker: str):
 
         # Fundamentals
         def _pct(v): return round(_safe(v) * 100, 1)
+        cf = dp.get_cashflow_ttm(ticker)   # not info["freeCashflow"]: that is levered FCF
         fundamentals = {
             "pe_trailing":  round(_safe(info.get("trailingPE")), 2),
             "pe_forward":   round(_safe(info.get("forwardPE")), 2),
@@ -706,7 +707,7 @@ def analyze_stock(ticker: str):
             "eps_fwd":      round(_safe(info.get("forwardEps")), 2),
             "revenue":      info.get("totalRevenue"),
             "net_income":   info.get("netIncomeToCommon"),
-            "fcf":          info.get("freeCashflow"),
+            "fcf":          cf.get("fcf"),
             "employees":    info.get("fullTimeEmployees"),
             "description":  (info.get("longBusinessSummary") or "")[:600],
             "website":      info.get("website", ""),
@@ -718,8 +719,8 @@ def analyze_stock(ticker: str):
         # cash/debt quality, distance from the 52-week high. Raw values only — the
         # dashboard applies the thresholds; none of this feeds the OGM score.
         trend  = dp.get_eps_trend(ticker)
-        fcf    = _safe(info.get("freeCashflow"), None)
-        ni     = _safe(info.get("netIncomeToCommon"), None)
+        fcf    = cf.get("fcf")
+        ni     = cf.get("net_income")
         debt   = _safe(info.get("totalDebt"), None)
         cash   = _safe(info.get("totalCash"), None)
         ebitda = _safe(info.get("ebitda"), None)
