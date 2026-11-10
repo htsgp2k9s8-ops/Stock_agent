@@ -340,39 +340,50 @@ def get_cashflow_ttm(ticker: str) -> dict:
 # NAPOVEDI ANALITIKOV
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# Yahoo column → our key. Matched lowercased: Yahoo itself mixes "downLast7Days"
-# with "upLast7days".
+# Yahoo column → our key, per table. Matched lowercased: Yahoo itself mixes
+# "downLast7Days" with "upLast7days".
 _EPS_TREND_KEYS = {
     "current": "current", "7daysago": "7d", "30daysago": "30d", "60daysago": "60d",
     "90daysago": "90d", "uplast7days": "up_7d", "uplast30days": "up_30d",
     "downlast7days": "down_7d", "downlast30days": "down_30d", "currency": "currency",
 }
+_EPS_ESTIMATE_KEYS = {"yearagoeps": "eps_year_ago"}   # earnings_estimate
+_REV_ESTIMATE_KEYS = {"avg": "revenue"}               # revenue_estimate
 
 
 def get_eps_trend(ticker: str) -> dict:
     """Analyst EPS consensus per fiscal period ("0q", "+1q", "0y", "+1y"):
         {"+1y": {"current": 19.47, "7d": …, "30d": …, "60d": …, "90d": …,
-                 "up_7d": 0, "up_30d": 2, "down_7d": 0, "down_30d": 0}, …}
+                 "up_7d": 0, "up_30d": 2, "down_7d": 0, "down_30d": 0,
+                 "eps_year_ago": 15.12, "revenue": 4.2e10}, …}
     "30d"/"90d" are the consensus for the same period 30/90 days ago; "up_30d"/
     "down_30d" count analysts who raised/cut their estimate; "currency" is the
-    estimate's currency (not always USD for ADRs). {} if unavailable.
+    estimate's currency (not always USD for ADRs). "eps_year_ago" is the actual
+    EPS a year earlier on the analysts' (usually adjusted) basis, "revenue" the
+    revenue consensus. {} if unavailable.
 
     Stays on Yahoo even with USE_FMP=true: FMP serves today's consensus only, not
     what it was 30/90 days ago, which is the whole point here.
     """
     def _fetch():
         t = yf.Ticker(ticker.upper())
-        return t.eps_trend, t.eps_revisions   # one earningsTrend request serves both
+        trend = (t.eps_trend, t.eps_revisions)   # one earningsTrend request serves all four
+        try:
+            est = (t.earnings_estimate, t.revenue_estimate)
+        except Exception:
+            est = ()                             # the extras must not cost us the trend
+        return ([(df, _EPS_TREND_KEYS) for df in trend]
+                + list(zip(est, (_EPS_ESTIMATE_KEYS, _REV_ESTIMATE_KEYS))))
 
     res = _yf_call(_fetch, timeout=10, default=None)
     out: dict = {}
-    for df in res or ():
+    for df, keys in res or ():
         if df is None or df.empty:
             continue
         for period, row in df.iterrows():
             d = out.setdefault(str(period), {})
             for col, v in row.items():
-                key = _EPS_TREND_KEYS.get(str(col).lower())
+                key = keys.get(str(col).lower())
                 if not key or v is None or pd.isna(v):
                     continue
                 if key == "currency":
@@ -390,15 +401,18 @@ def get_history_weekly(
     ticker: str,
     start: str = "2010-01-01",
     end: str | None = None,
+    raw: bool = False,
 ) -> pd.DataFrame:
     """
     Tedenski OHLCV za dani ticker.
     Vrne DataFrame z DatetimeIndex (brez timezone) in stolpci Open/High/Low/Close/Volume.
+    raw=True: Close samo split-adjusted (dejanske cene, za primerjavo z dobički iz
+    poročil) ter dodatno "Adj Close", "Dividends" in "Stock Splits".
     """
     if USE_FMP:
         return _fmp.get_history_weekly(ticker, start)
     try:
-        kwargs = dict(start=start, interval="1wk", actions=False, auto_adjust=True)
+        kwargs = dict(start=start, interval="1wk", actions=raw, auto_adjust=not raw)
         if end:
             kwargs["end"] = end
         data = _yf_call(lambda: yf.Ticker(ticker.upper()).history(**kwargs), timeout=15, default=None)

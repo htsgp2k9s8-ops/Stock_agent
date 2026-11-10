@@ -743,6 +743,13 @@ def analyze_stock(ticker: str):
             "from_high":       round(min(0.0, (price_now / high_52w - 1) * 100), 1),
         }
 
+        # Fair-value lines on the price chart: an extra, so it must never break the view
+        try:
+            fair = _fair_value_lines(ticker, dates_str, info, trend)
+        except Exception as e:
+            print(f"[FAIR] {ticker}: {e}")
+            fair = None
+
         return {
             "ticker":         ticker,
             "ime":            info.get("shortName") or ticker,
@@ -775,6 +782,7 @@ def analyze_stock(ticker: str):
             },
             "fundamentals":   fundamentals,
             "quality":        quality,
+            "fair":           fair,
             "signals":        signals,
             "annual_returns":  annual_returns,
             "monthly_avg":     monthly_avg,
@@ -1229,6 +1237,234 @@ def _sec_quarters(facts: dict, tags: list, n: int = 12) -> list:
         if result:
             return result
     return []
+
+
+# ─── Fair-value lines (stock chart, FAST Graphs style) ────────────────────────
+# The 200-week MA compares the price only with past prices, so it lags badly when
+# the business grows faster than the price (MU, Nov 2026: 195 % above its MA while
+# its P/E fell from ~31 to ~10). These lines compare the price with the business.
+FAIR_YEARS        = 10          # "normal" P/E and P/S = median over this many years
+FAIR_MIN_QUARTERS = 12          # ≥ 3 years of TTM data, else no line
+FAIR_SEC_TTL      = 12 * 3600   # SEC facts change only with new filings
+_DIL_SHARES_TAGS  = ["WeightedAverageNumberOfDilutedSharesOutstanding",
+                     "WeightedAverageNumberOfSharesOutstandingBasic"]
+_fair_sec_cache: dict = {}      # ticker → (fetched_at, facts or None)
+
+
+def _sec_periods(gaap: dict, tags: list, unit: str) -> dict:
+    """{(start, end): (val, filed)} of one duration concept from 10-Q/10-K facts.
+    Tags merge in priority order (companies switch tags, e.g. SalesRevenueNet →
+    RevenueFromContract… with ASC 606). Per period the latest filing wins
+    (restated, split-adjusted comparatives), then the larger value (a total over
+    a segment, as in _sec_quarters)."""
+    out: dict = {}
+    for tag in tags:
+        best: dict = {}
+        for v in gaap.get(tag, {}).get("units", {}).get(unit, []):
+            if not v.get("start") or not str(v.get("form", "")).startswith(("10-Q", "10-K")):
+                continue
+            k = (v["start"], v["end"])
+            if k not in best or (v["filed"], v["val"]) > (best[k][1], best[k][0]):
+                best[k] = (v["val"], v["filed"])
+        for k, val in best.items():
+            out.setdefault(k, val)
+    return out
+
+
+def _fair_sec_facts(ticker: str) -> dict | None:
+    """Revenue, diluted EPS and diluted share facts from SEC XBRL, cached for
+    FAIR_SEC_TTL. None for companies without us-gaap filings (foreign issuers
+    file IFRS 20-Fs)."""
+    if not _cik_map_loaded:
+        return None                 # still starting up: don't cache a false "no data"
+    hit = _fair_sec_cache.get(ticker)
+    if hit and time.time() - hit[0] < FAIR_SEC_TTL:
+        return hit[1]
+    facts = None
+    cik = _cik_map.get(ticker)
+    if cik:
+        import urllib.request as _ur
+        try:
+            req = _ur.Request(SEC_FACTS_URL.format(cik=cik), headers={"User-Agent": SEC_USER_AGENT})
+            with _ur.urlopen(req, timeout=30) as r:
+                gaap = json.loads(r.read()).get("facts", {}).get("us-gaap", {})
+        except Exception as e:
+            if getattr(e, "code", None) != 404:   # 404 = no XBRL facts (ETFs, trusts)
+                print(f"[FAIR] SEC {ticker}: {e}")
+                return None         # network error: try again next time
+            gaap = {}
+        facts = {"rev":    _sec_periods(gaap, _REV_TAGS, "USD"),
+                 "eps":    _sec_periods(gaap, _EPS_TAGS, "USD/shares"),
+                 "shares": _sec_periods(gaap, _DIL_SHARES_TAGS, "shares")}
+        if not all(facts.values()):
+            facts = None
+    _fair_sec_cache[ticker] = (time.time(), facts)
+    return facts
+
+
+def _sec_quarterly(facts: dict, scale, additive: bool = True) -> pd.Series:
+    """3-month values by period end. 10-Ks rarely file Q4 on its own, so Q4 =
+    fiscal year − 9-month YTD (or − Q1..Q3); share counts aren't additive, so
+    there the annual average stands in. scale(filed) undoes later splits."""
+    q, fy, nine = {}, [], {}
+    for (s, e), (val, filed) in facts.items():
+        v = val * scale(filed)
+        days = (pd.Timestamp(e) - pd.Timestamp(s)).days
+        if 80 <= days <= 120:           # 13/14 weeks; some retailers have a 16-week Q1
+            q[e] = v
+        elif 350 <= days <= 380:
+            fy.append((s, e, v))
+        elif 260 <= days <= 285:
+            nine[s] = v                 # keyed by fiscal-year start
+    for s, e, v in fy:
+        if e in q:
+            continue
+        if not additive:
+            q[e] = v
+        elif s in nine:
+            q[e] = v - nine[s]
+        else:
+            inner = [x for qe, x in q.items() if s < qe < e]
+            if len(inner) == 3:
+                q[e] = v - sum(inner)
+    out = pd.Series(q, dtype=float)
+    out.index = pd.to_datetime(out.index)
+    return out.sort_index()
+
+
+def _ttm(q: pd.Series) -> pd.Series:
+    """Trailing-12-month sums by the last quarter's end, over 4 consecutive quarters."""
+    return pd.Series({q.index[i]: float(q.iloc[i - 3:i + 1].sum())
+                      for i in range(3, len(q)) if 250 <= (q.index[i] - q.index[i - 3]).days <= 300},
+                     dtype=float)
+
+
+def _fair_weekly(points: pd.Series, weeks: pd.DatetimeIndex) -> np.ndarray:
+    """Points (quarter ends, then estimates) as a line over the chart's weeks:
+    linear between neighbours, NaN where either neighbour is NaN (a loss leaves a
+    gap) and outside the points."""
+    if len(points) < 2:
+        return np.full(len(weeks), np.nan)
+    x  = points.index.values.astype("datetime64[D]").astype(float)
+    xw = weeks.values.astype("datetime64[D]").astype(float)
+    y  = points.values.astype(float)
+    i  = np.clip(np.searchsorted(x, xw, side="right") - 1, 0, len(x) - 2)
+    out = y[i] + (xw - x[i]) / (x[i + 1] - x[i]) * (y[i + 1] - y[i])
+    out[(xw < x[0]) | (xw > x[-1])] = np.nan
+    return out
+
+
+def _fair_value_lines(ticker: str, dates: list, info: dict, trend: dict) -> dict | None:
+    """Fair-value lines for the stock chart, FAST Graphs style: TTM EPS × the
+    stock's normal P/E and TTM revenue per share × its normal P/S ("normal" =
+    median over the last FAIR_YEARS years), from SEC quarterly filings, dashed into
+    the future with analyst estimates for the current and next fiscal year.
+    Lines run over `dates` (the chart's weeks) + future_dates and are scaled like
+    the dividend-adjusted price line. None when SEC has too little data."""
+    facts = _fair_sec_facts(ticker)
+    if not facts:
+        return None
+    raw = dp.get_history_weekly(ticker, start="2010-01-01", raw=True)
+    if raw is None or raw.empty or "Close" not in raw:
+        return None
+    sp = raw["Stock Splits"] if "Stock Splits" in raw else pd.Series(dtype=float)
+    sp = sp[sp > 0]
+
+    def _later_splits(filed):           # SEC keeps old per-share figures as filed
+        f = sp[sp.index > pd.Timestamp(filed)]
+        return float(f.prod()) if len(f) else 1.0
+
+    eps_t = _ttm(_sec_quarterly(facts["eps"], lambda f: 1 / _later_splits(f)))
+    rev_t = _ttm(_sec_quarterly(facts["rev"], lambda f: 1.0))
+    sh_q  = _sec_quarterly(facts["shares"], _later_splits, additive=False)
+    rps_t = (rev_t / sh_q.reindex(rev_t.index)).dropna() if len(rev_t) else rev_t
+
+    close = raw["Close"].dropna()       # split-adjusted only: the prices people paid
+    weeks = close.index[close.index > close.index[-1] - pd.DateOffset(years=FAIR_YEARS)]
+
+    def _normal(ttm):                   # median multiple over the weeks with a positive base
+        if len(ttm) < FAIR_MIN_QUARTERS:
+            return None
+        base = ttm.reindex(weeks, method="ffill", tolerance=pd.Timedelta(days=200))
+        mult = (close.reindex(weeks) / base)[base > 0].dropna()
+        return float(mult.median()) if len(mult) >= 104 else None
+
+    pe, ps = _normal(eps_t), _normal(rps_t)
+    if pe is None and ps is None:
+        return None
+
+    # Estimates for the current (0y) and next (+1y) fiscal year sit at their year
+    # ends — only once SEC has the last reported year: right after a year closes,
+    # Yahoo already forecasts the next one while the 10-K isn't filed yet.
+    today   = pd.Timestamp(dates[-1])
+    fy_last = pd.to_datetime(info.get("lastFiscalYearEnd"), unit="s", errors="coerce")
+    fy0     = pd.to_datetime(info.get("nextFiscalYearEnd"), unit="s", errors="coerce")
+    ends = []
+    if not (pd.isna(fy_last) or pd.isna(fy0)):
+        while fy0 <= today:             # stale Yahoo dates
+            fy0 += pd.DateOffset(years=1)
+        ends = [fy0, fy0 + pd.DateOffset(years=1)]
+
+    def _at_fy_last(ttm):               # TTM at the last fiscal-year end = that year
+        if not ends or not len(ttm):
+            return None
+        near = ttm[abs(ttm.index - fy_last) <= pd.Timedelta(days=15)]
+        return float(near.iloc[-1]) if len(near) else None
+
+    t0, t1 = (trend or {}).get("0y") or {}, (trend or {}).get("+1y") or {}
+    eps_fc, rev_fc = [], []
+    base = _at_fy_last(eps_t)
+    if pe and base is not None and t0.get("current") and t1.get("current"):
+        # Analysts mostly forecast adjusted EPS while SEC is GAAP: scale the estimates
+        # by GAAP / adjusted of the last reported year so the line keeps its basis
+        ago = t0.get("eps_year_ago")
+        k = base / ago if base > 0 and ago and ago > 0 else 1.0
+        eps_fc = [t0["current"] * k, t1["current"] * k]
+    if ps and _at_fy_last(rev_t) is not None and t0.get("revenue") and t1.get("revenue"):
+        sh = float(sh_q.iloc[-1])
+        rev_fc = [t0["revenue"] / sh, t1["revenue"] / sh]
+
+    hist   = pd.DatetimeIndex(pd.to_datetime(dates))
+    future = pd.DatetimeIndex([])
+    if eps_fc or rev_fc:                # weekly up to the next fiscal-year end, ending on it
+        future = pd.date_range(today + pd.Timedelta(days=7), ends[1], freq="7D")
+        if not len(future) or future[-1] < ends[1]:
+            future = future.append(pd.DatetimeIndex([ends[1]]))
+    # The chart's price line is dividend-adjusted (lower back in time): scale alike
+    adj = ((raw["Adj Close"] / raw["Close"]).reindex(hist).fillna(1.0).values
+           if "Adj Close" in raw else np.ones(len(hist)))
+    scale = np.concatenate([adj, np.ones(len(future))])
+
+    def _line(ttm, mult, fc):
+        if mult is None:
+            return None
+        pts = (ttm * mult).where(ttm > 0)             # a loss leaves a gap
+        if today > pts.index[-1]:
+            pts[today] = pts.iloc[-1]                 # the last report holds until today
+        for when, v in zip(ends, fc):
+            pts[when] = v * mult if v > 0 else np.nan
+        vals = _fair_weekly(pts.sort_index(), hist.append(future)) * scale
+        return [round(float(v), 2) if np.isfinite(v) else None for v in vals]
+
+    eps_now = float(eps_t.iloc[-1]) if pe else None
+    rps_now = float(rps_t.iloc[-1]) if ps else None
+    first   = min(s.index[0] for s in (eps_t, rps_t) if len(s))
+    return {
+        "future_dates": [d.strftime("%Y-%m-%d") for d in future],
+        "eps":     _line(eps_t, pe, eps_fc),           # values over dates + future_dates
+        "rev":     _line(rps_t, ps, rev_fc),
+        "pe":      round(pe, 1) if pe else None,
+        "ps":      round(ps, 2) if ps else None,
+        "eps_ttm": round(eps_now, 2) if eps_now is not None else None,
+        "rps_ttm": round(rps_now, 2) if rps_now is not None else None,
+        "now_eps": round(eps_now * pe, 2) if pe and eps_now > 0 else None,
+        "now_rev": round(rps_now * ps, 2) if ps else None,
+        "fc": [{"fy":  e.year,
+                "eps": round(eps_fc[i] * pe) if eps_fc and eps_fc[i] > 0 else None,
+                "rev": round(rev_fc[i] * ps) if rev_fc else None}
+               for i, e in enumerate(ends) if eps_fc or rev_fc],
+        "years":   min(FAIR_YEARS, round((close.index[-1] - first).days / 365.25)),
+    }
 
 
 def _load_mcap_cache() -> bool:
