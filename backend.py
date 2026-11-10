@@ -183,6 +183,14 @@ SECTOR_ETF_MAP = {
     "Industrials":            "XLI",
 }
 
+# Growth Radar "P/E vs index" column: which index a stock's trailing P/E is compared
+# against. Yahoo carries no P/E for the indices themselves (^NDX/^GSPC/^DJI return
+# None), so their tracking ETFs stand in — an ETF's trailingPE is its holdings'
+# aggregate P/E, i.e. the index P/E.
+PE_INDEX_ETF_BY_SECTOR = {"Technology": "QQQ", "Industrials": "DIA", "Energy": "DIA"}
+PE_INDEX_DEFAULT_ETF   = "SPY"
+PE_INDEX_LABEL         = {"QQQ": "NDX", "SPY": "SPX", "DIA": "DJIA"}
+
 SECTOR_STOCKS: dict[str, list[str]] = {
     "Technology":             ["AAPL","MSFT","NVDA","AVGO","AMD","ORCL","ADBE","CRM","QCOM","INTC"],
     "Financial Services":     ["BRK-B","JPM","V","MA","BAC","WFC","GS","MS","AXP","BLK"],
@@ -1507,6 +1515,29 @@ def _sector_base_pe(sector: str | None) -> float:
     return _sector_pe_cache[etf]
 
 
+def _valid_pe(v) -> float | None:
+    """Trailing P/E as a positive finite float, else None (Yahoo omits it for
+    loss-makers and occasionally sends the string 'Infinity')."""
+    try:
+        pe = float(v)
+    except (TypeError, ValueError):
+        return None
+    return pe if np.isfinite(pe) and pe > 0 else None
+
+
+def _fetch_index_pe() -> dict:
+    """Trailing P/E of each benchmark ETF (PE_INDEX_LABEL), fetched fresh once per
+    scan. Unlike _sector_pe_cache, a failed fetch isn't kept for the process
+    lifetime — it only leaves that index's comparisons at "—" for this scan."""
+    out = {}
+    for etf in PE_INDEX_LABEL:
+        info = dp._yf_call(lambda e=etf: yf.Ticker(e).info, default={}) or {}
+        out[etf] = _valid_pe(info.get("trailingPE"))
+    print("[SCAN] Index P/E: " + ", ".join(
+        f"{PE_INDEX_LABEL[e]} {v:.1f}" if v else f"{PE_INDEX_LABEL[e]} n/a" for e, v in out.items()))
+    return out
+
+
 def _fair_price(info: dict, sector, rev_growth, eps_growth, gross_margin, peg, trailing_pe):
     """Custom growth-adjusted fair value estimate — independent of the OGM score.
 
@@ -1758,6 +1789,7 @@ def _run_scan_inner(scan_date_str: str | None = None):
     print(f"[SCAN] Phase 1 → {len(candidates)} candidates; starting Phase 2…")
     _cache["scan_total"] = len(candidates)
     _cache["scan_done"]  = 0
+    index_pe = _fetch_index_pe()
 
     # ── Phase 2: yfinance price history + OGM scoring ────────────────────────
     for i, cand in enumerate(candidates, 1):
@@ -1867,6 +1899,7 @@ def _run_scan_inner(scan_date_str: str | None = None):
             else:                                 status = "BUY"
 
             # ── Fair price (custom, independent of OGM score) ──────────────────
+            info_fp = {}
             try:
                 info_fp = dp._yf_call(lambda t=ticker: yf.Ticker(t.upper()).info, default={}) or {}
                 fair_price = _fair_price(
@@ -1875,6 +1908,13 @@ def _run_scan_inner(scan_date_str: str | None = None):
                 )
             except Exception:
                 fair_price = None
+
+            # ── P/E vs index (Technology → Nasdaq-100, Industrials/Energy → Dow 30,
+            #    everything else → S&P 500); % premium (+) or discount (−) ─────
+            pe_now    = _valid_pe(info_fp.get("trailingPE"))
+            idx_etf   = PE_INDEX_ETF_BY_SECTOR.get(cand["sector"], PE_INDEX_DEFAULT_ETF)
+            idx_pe    = index_pe.get(idx_etf)
+            pe_vs_idx = round((pe_now / idx_pe - 1) * 100, 1) if pe_now and idx_pe else None
 
             # ── Assemble output ───────────────────────────────────────────────
             summary = {
@@ -1885,6 +1925,10 @@ def _run_scan_inner(scan_date_str: str | None = None):
                 "status":       status,
                 "cena":         round(price_now, 2),
                 "fair_price":   fair_price,
+                "pe":           round(pe_now, 1) if pe_now else None,
+                "pe_index":     PE_INDEX_LABEL[idx_etf],
+                "pe_index_val": round(idx_pe, 1) if idx_pe else None,
+                "pe_vs_index":  pe_vs_idx,
                 "target_price": round(cand["target_price"], 2),
                 "mcap":         _fmt_mcap(mcap_raw or mcap),
                 "rev_growth":   round(rev_growth * 100, 1) if rev_growth is not None else None,
