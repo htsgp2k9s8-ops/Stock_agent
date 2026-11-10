@@ -714,6 +714,34 @@ def analyze_stock(ticker: str):
             "country":      info.get("country", ""),
         }
 
+        # Quality & discount (table under the OGM breakdown): analyst EPS revisions,
+        # cash/debt quality, distance from the 52-week high. Raw values only — the
+        # dashboard applies the thresholds; none of this feeds the OGM score.
+        trend  = dp.get_eps_trend(ticker)
+        fcf    = _safe(info.get("freeCashflow"), None)
+        ni     = _safe(info.get("netIncomeToCommon"), None)
+        debt   = _safe(info.get("totalDebt"), None)
+        cash   = _safe(info.get("totalCash"), None)
+        ebitda = _safe(info.get("ebitda"), None)
+        roe    = _safe(info.get("returnOnEquity"), None)
+        op_m   = _safe(info.get("operatingMargins"), None)
+        hi_wk  = (data["High"] if "High" in data.columns else data["Close"]).dropna().iloc[-52:]
+        # Yahoo's own 52-week high is unadjusted, the weekly history is dividend-adjusted
+        # (auto_adjust), so prefer Yahoo's: it matches what brokers and Yahoo show
+        high_52w = _safe(info.get("fiftyTwoWeekHigh"), None) or float(hi_wk.max())
+        quality = {
+            "eps_fy1":         _eps_revision_stats(trend, "+1y"),
+            "eps_fy0":         _eps_revision_stats(trend, "0y"),
+            "fcf_to_ni":       round(fcf / ni * 100) if fcf is not None and ni and ni > 0 else None,
+            "net_debt_ebitda": (round((debt - cash) / ebitda, 2)
+                                if debt is not None and cash is not None and ebitda and ebitda > 0 else None),
+            "roe":             round(roe * 100, 1) if roe is not None else None,
+            "op_margin":       round(op_m * 100, 1) if op_m is not None else None,
+            "high_52w":        round(high_52w, 2),
+            "high_weeks_ago":  int(len(hi_wk) - 1 - hi_wk.values.argmax()),
+            "from_high":       round(min(0.0, (price_now / high_52w - 1) * 100), 1),
+        }
+
         return {
             "ticker":         ticker,
             "ime":            info.get("shortName") or ticker,
@@ -745,6 +773,7 @@ def analyze_stock(ticker: str):
                 "ma_type":    ma_lbl,
             },
             "fundamentals":   fundamentals,
+            "quality":        quality,
             "signals":        signals,
             "annual_returns":  annual_returns,
             "monthly_avg":     monthly_avg,

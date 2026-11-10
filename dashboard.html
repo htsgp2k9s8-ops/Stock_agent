@@ -484,6 +484,10 @@ tbody td{padding:6px 10px;vertical-align:middle}
             <div id="s-about" style="font-size:11.5px;line-height:1.55;color:var(--muted)"></div>
           </div>
         </div>
+        <div class="card" style="padding:14px 16px">
+          <div style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:11px">Kvaliteta in popust</div>
+          <div id="s-quality"></div>
+        </div>
       </div>
       <!-- OGM Analiza -->
       <div class="tab-pane" id="tp-ogm">
@@ -1600,6 +1604,9 @@ function renderStockResult(d){
     <div class="sr-pts" style="font-size:15px;color:${ogmCol}">${d.ogm.toFixed(1)}</div><div class="sr-max">/ 100</div></div>`;
 
 
+  // Quality & discount table
+  renderQuality(d.quality);
+
   // About
   const f=d.fundamentals||{};
   document.getElementById('s-about').innerHTML=
@@ -1619,6 +1626,49 @@ function renderStockResult(d){
 
   // Fundamentals tab
   renderFundamentals(f);
+}
+
+function renderQuality(q){
+  // "Kvaliteta in popust" table under the OGM breakdown. Informational only, not part of
+  // the OGM score. Rule-of-thumb colors: green = good sign, orange = warning,
+  // red = bad sign, blue = trading well below its 52-week high.
+  const el=document.getElementById('s-quality');
+  if(!q){el.innerHTML='<div class="mt">—</div>';return;}
+  const G='var(--green)',O='var(--orange)',R='var(--red)',B='var(--a2)';
+  const pc=v=>v==null?'—':sgn(v,1)+' %';
+  const money=(v,cur)=>(cur&&cur!=='USD'?cur+' ':'$')+fmtd(v);
+  const epsRow=(l,e,t)=>({l,t,
+    v:pc(e.chg_90d),c:e.chg_90d==null?'':e.chg_90d>2?G:e.chg_90d<-2?R:'',
+    s:[e.chg_90d!=null?'v 90 dneh':'',e.current!=null?'zdaj '+money(e.current,e.currency):'',e.chg_30d!=null?'30 dni '+pc(e.chg_30d):''].filter(Boolean).join(' · ')});
+  const e1=q.eps_fy1||{},e0=q.eps_fy0||{};
+  const hasCnt=e=>e.up_30d!=null||e.down_30d!=null;
+  const cnt=e=>`▲${e.up_30d||0} ▼${e.down_30d||0}`;
+  const up=e1.up_30d||0,dn=e1.down_30d||0;
+  const fc=q.fcf_to_ni,nd=q.net_debt_ebitda,roe=q.roe,om=q.op_margin,fh=q.from_high,wk=q.high_weeks_ago;
+  const rows=[
+    {sec:'Napovedi analitikov'},
+    epsRow('Napoved EPS – naslednje leto',e1,'Sprememba povprečne napovedi analitikov za dobiček na delnico. Če cena pade, napoved pa ne, je delnica res cenejša; če pada tudi napoved, je padec cene verjetno upravičen.'),
+    epsRow('Napoved EPS – tekoče leto',e0,'Enako za tekoče poslovno leto. Zniževanje tukaj je pogosto prvi znak težav.'),
+    {l:'Revizije v zadnjih 30 dneh',v:hasCnt(e1)?cnt(e1):'—',c:!hasCnt(e1)?'':up>dn?G:dn>up?R:'',
+     s:hasCnt(e1)?'naslednje leto'+(hasCnt(e0)?' · tekoče leto '+cnt(e0):''):'',
+     t:'Koliko analitikov je napoved zvišalo (▲) oziroma znižalo (▼).'},
+    {sec:'Kvaliteta poslovanja'},
+    {l:'FCF / čisti dobiček',v:fc!=null?fc+' %':'—',c:fc==null?'':fc<0?R:fc<70?O:fc>=90?G:'',
+     t:'Koliko dobička se res spremeni v gotovino. Nad 90 % je dobiček trden; pod 70 % preveri, zakaj (velike investicije, zaloge, dobiček samo na papirju).'},
+    {l:'Neto dolg / EBITDA',v:nd==null?'—':nd<0?'neto gotovina':fmtd(nd,1)+'×',c:nd==null?'':nd<=1?G:nd>4?R:nd>2.5?O:'',
+     t:'V koliko letih bi podjetje z dobičkom iz poslovanja odplačalo neto dolg. Pod 1× je varno, nad 2.5× je ranljivo, ko se posel ohladi. Za banke ni smiselno.'},
+    {l:'ROE',v:roe!=null?fmtd(roe,1)+' %':'—',c:roe==null?'':roe<0?R:roe<10?O:roe>=20?G:'',
+     t:'Koliko dobička podjetje ustvari z denarjem delničarjev. Nad 20 % je odlično; visok dolg ali odkupi delnic ga lahko umetno napihnejo.'},
+    {l:'Operativna marža',v:om!=null?fmtd(om,1)+' %':'—',c:om==null?'':om<0?R:om>=20?G:'',
+     t:'Delež prihodkov, ki ostane po vseh stroških poslovanja; visoka marža pomeni cenovno moč. Primerjaj znotraj sektorja (trgovina ima po naravi nizke marže).'},
+    {sec:'Popust'},
+    {l:'Padec od 52-tedenskega vrha',v:pc(fh),c:fh!=null&&fh<=-20?B:'',
+     s:q.high_52w!=null?'vrh $'+fmtd(q.high_52w)+(wk==null?'':wk===0?', ta teden':wk===1?', pred 1 tednom':wk===2?', pred 2 tednoma':', pred '+wk+' tedni'):'',
+     t:'Za koliko je cena pod najvišjo v zadnjih 52 tednih. Pravi popust je takrat, ko cena pade, napovedi (zgoraj) pa ostanejo enake.'},
+  ];
+  el.innerHTML=`<table><thead><tr><th>Kazalnik</th><th>Vrednost</th><th>Kaj pomeni</th></tr></thead><tbody>${rows.map(r=>r.sec
+    ?`<tr style="cursor:default"><td colspan="3" style="padding-top:12px;font-size:9.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px">${r.sec}</td></tr>`
+    :`<tr style="cursor:default"><td style="white-space:nowrap">${r.l}</td><td style="white-space:nowrap"><span style="font-weight:600${r.c?';color:'+r.c:''}">${r.v}</span>${r.s?`<br><span class="mt">${r.s}</span>`:''}</td><td class="mt" style="line-height:1.45">${r.t}</td></tr>`).join('')}</tbody></table>`;
 }
 
 function renderMainChart(d){
