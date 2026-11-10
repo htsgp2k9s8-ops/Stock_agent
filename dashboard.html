@@ -427,7 +427,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
       </div>
       <div id="scan-msg"></div>
       <div class="tw"><table>
-        <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Cap</th><th>Rev Gr.</th><th>MA Dist</th><th>Price</th><th>Fair Price</th><th>P/E vs Idx</th><th>Target</th><th>OGM</th><th>Status</th><th>1M</th><th>YTD</th></tr></thead>
+        <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Cap</th><th>Rev Gr.</th><th>MA Dist</th><th>Price</th><th>Fair Price</th><th>Target</th><th>P/E vs Idx</th><th>OGM</th><th>Status</th><th>1M</th><th>YTD</th></tr></thead>
         <tbody id="scan-tbody"><tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted);">Loading&hellip;</td></tr></tbody>
       </table></div>
     </div>
@@ -441,7 +441,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
       </div>
       <div class="backlog-meta" id="backlog-meta"></div>
       <div class="tw"><table>
-        <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Cap</th><th>Rev Gr.</th><th>MA Dist</th><th>Price</th><th>Fair Price</th><th>P/E vs Idx</th><th>Target</th><th>OGM</th><th>Status</th><th>1M</th><th>YTD</th></tr></thead>
+        <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Cap</th><th>Rev Gr.</th><th>MA Dist</th><th>Price</th><th>Fair Price</th><th>Target</th><th>P/E vs Idx</th><th>OGM</th><th>Status</th><th>1M</th><th>YTD</th></tr></thead>
         <tbody id="backlog-tbody"><tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted)">No weekly snapshots yet — data will appear after the first automatic scan</td></tr></tbody>
       </table></div>
     </div>
@@ -1411,8 +1411,8 @@ function renderBacklog(){
     <td class="${pCls(s.rev_growth)}">${s.rev_growth!=null?fmtd(s.rev_growth,1)+' %':'—'}</td>
     <td>${distCell(s.dist_ma,s.ma_type,s.dist_ma200)}</td><td>$${fmtd(s.cena)}</td>
     <td class="mt">${s.fair_price>0?'$'+fmtd(s.fair_price):'—'}</td>
-    <td>${peCell(s)}</td>
     <td class="mt">${s.target_price>0?'$'+fmtd(s.target_price):'—'}</td>
+    <td>${peCell(s)}</td>
     <td>${ogmBar(s.ogm)}</td><td>${sBadge(s.status)}</td>
     <td class="${pCls(s.donos_1m)}">${s.donos_1m!=null?sgn(s.donos_1m)+' %':'—'}</td>
     <td class="${pCls(s.donos_ytd)}">${s.donos_ytd!=null?sgn(s.donos_ytd)+' %':'—'}</td>
@@ -1454,8 +1454,8 @@ function renderScanTable(stocks){
     <td class="${pCls(s.rev_growth)}">${s.rev_growth!=null?fmtd(s.rev_growth,1)+' %':'—'}</td>
     <td>${distCell(s.dist_ma,s.ma_type,s.dist_ma200)}</td><td>$${fmtd(s.cena)}</td>
     <td class="mt">${s.fair_price>0?'$'+fmtd(s.fair_price):'—'}</td>
-    <td>${peCell(s)}</td>
     <td class="mt">${s.target_price>0?'$'+fmtd(s.target_price):'—'}</td>
+    <td>${peCell(s)}</td>
     <td>${ogmBar(s.ogm)}</td><td>${sBadge(s.status)}</td>
     <td class="${pCls(s.donos_1m)}">${s.donos_1m!=null?sgn(s.donos_1m)+' %':'—'}</td>
     <td class="${pCls(s.donos_ytd)}">${s.donos_ytd!=null?sgn(s.donos_ytd)+' %':'—'}</td>
