@@ -308,6 +308,52 @@ def _fmp_scanner_fundamentals(min_mcap, min_rev_growth, progress_cb):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# NAPOVEDI ANALITIKOV
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Yahoo column → our key. Matched lowercased: Yahoo itself mixes "downLast7Days"
+# with "upLast7days".
+_EPS_TREND_KEYS = {
+    "current": "current", "7daysago": "7d", "30daysago": "30d", "60daysago": "60d",
+    "90daysago": "90d", "uplast7days": "up_7d", "uplast30days": "up_30d",
+    "downlast7days": "down_7d", "downlast30days": "down_30d", "currency": "currency",
+}
+
+
+def get_eps_trend(ticker: str) -> dict:
+    """Analyst EPS consensus per fiscal period ("0q", "+1q", "0y", "+1y"):
+        {"+1y": {"current": 19.47, "7d": …, "30d": …, "60d": …, "90d": …,
+                 "up_7d": 0, "up_30d": 2, "down_7d": 0, "down_30d": 0}, …}
+    "30d"/"90d" are the consensus for the same period 30/90 days ago; "up_30d"/
+    "down_30d" count analysts who raised/cut their estimate; "currency" is the
+    estimate's currency (not always USD for ADRs). {} if unavailable.
+
+    Stays on Yahoo even with USE_FMP=true: FMP serves today's consensus only, not
+    what it was 30/90 days ago, which is the whole point here.
+    """
+    def _fetch():
+        t = yf.Ticker(ticker.upper())
+        return t.eps_trend, t.eps_revisions   # one earningsTrend request serves both
+
+    res = _yf_call(_fetch, timeout=10, default=None)
+    out: dict = {}
+    for df in res or ():
+        if df is None or df.empty:
+            continue
+        for period, row in df.iterrows():
+            d = out.setdefault(str(period), {})
+            for col, v in row.items():
+                key = _EPS_TREND_KEYS.get(str(col).lower())
+                if not key or v is None or pd.isna(v):
+                    continue
+                if key == "currency":
+                    d[key] = str(v)
+                else:
+                    d[key] = int(v) if key.startswith(("up_", "down_")) else float(v)
+    return out
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # CENOVNI HISTORY
 # ═══════════════════════════════════════════════════════════════════════════════
 

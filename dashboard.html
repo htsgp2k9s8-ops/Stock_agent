@@ -427,8 +427,8 @@ tbody td{padding:6px 10px;vertical-align:middle}
       </div>
       <div id="scan-msg"></div>
       <div class="tw"><table>
-        <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Cap</th><th>Rev Gr.</th><th>MA Dist</th><th>Price</th><th>Fair Price</th><th>Target</th><th>P/E vs Idx</th><th>OGM</th><th>Status</th><th>1M</th><th>YTD</th></tr></thead>
-        <tbody id="scan-tbody"><tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted);">Loading&hellip;</td></tr></tbody>
+        <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Cap</th><th>Rev Gr.</th><th>MA Dist</th><th>Price</th><th>Fair Price</th><th>Target</th><th>P/E vs Idx</th><th title="Sprememba napovedi EPS analitikov za naslednje leto v 90 dneh; ▲▼ = revizije v zadnjih 30 dneh">EPS Rev.</th><th>OGM</th><th>Status</th><th>1M</th><th>YTD</th></tr></thead>
+        <tbody id="scan-tbody"><tr><td colspan="16" style="text-align:center;padding:30px;color:var(--muted);">Loading&hellip;</td></tr></tbody>
       </table></div>
     </div>
 
@@ -441,8 +441,8 @@ tbody td{padding:6px 10px;vertical-align:middle}
       </div>
       <div class="backlog-meta" id="backlog-meta"></div>
       <div class="tw"><table>
-        <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Cap</th><th>Rev Gr.</th><th>MA Dist</th><th>Price</th><th>Fair Price</th><th>Target</th><th>P/E vs Idx</th><th>OGM</th><th>Status</th><th>1M</th><th>YTD</th></tr></thead>
-        <tbody id="backlog-tbody"><tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted)">No weekly snapshots yet — data will appear after the first automatic scan</td></tr></tbody>
+        <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Cap</th><th>Rev Gr.</th><th>MA Dist</th><th>Price</th><th>Fair Price</th><th>Target</th><th>P/E vs Idx</th><th title="Sprememba napovedi EPS analitikov za naslednje leto v 90 dneh; ▲▼ = revizije v zadnjih 30 dneh">EPS Rev.</th><th>OGM</th><th>Status</th><th>1M</th><th>YTD</th></tr></thead>
+        <tbody id="backlog-tbody"><tr><td colspan="16" style="text-align:center;padding:30px;color:var(--muted)">No weekly snapshots yet — data will appear after the first automatic scan</td></tr></tbody>
       </table></div>
     </div>
   </div>
@@ -1035,7 +1035,15 @@ function peCell(s){
   if(s.pe==null)return'<span class="mt">—</span>';
   if(s.pe_vs_index==null)return`${fmtd(s.pe,1)}<br><span class="mt">(${s.pe_index||'index'} n/a)</span>`;
   const v=s.pe_vs_index;
-  return`<span class="${v<=0?'pos':''}">${sgn(v,0)} %</span><br><span class="mt">(${fmtd(s.pe,1)} vs ${s.pe_index} ${fmtd(s.pe_index_val,1)})</span>`;
+  return`<span class="${v<=0?'pos':''}">${sgn(v,0)}&nbsp;%</span><br><span class="mt" style="white-space:nowrap">(${fmtd(s.pe,1)} vs ${s.pe_index} ${fmtd(s.pe_index_val,1)})</span>`;
+}
+function epsRevCell(s){
+  // Change in analysts' next-fiscal-year EPS consensus over 90 days (within ±2 % counts
+  // as unchanged) + analysts revising up/down in the last 30 days. Older snapshots → "—".
+  if(s.eps_rev_90d==null)return'<span class="mt">—</span>';
+  const v=s.eps_rev_90d;
+  const cnt=s.eps_up_30d!=null||s.eps_down_30d!=null?`<br><span class="mt" style="white-space:nowrap">(30d ▲${s.eps_up_30d||0} ▼${s.eps_down_30d||0})</span>`:'';
+  return`<span class="${v>2?'pos':v<-2?'neg':''}">${sgn(v,1)}&nbsp;%</span>${cnt}`;
 }
 function distCell(d,t,d200){
   // For mega-cap: show 200w MA distance; for others: show main MA distance
@@ -1355,7 +1363,7 @@ async function loadScanner(){
   await pollScanStatus();
   loadSchedule();
   try{const r=await fetch(API+'/api/results');if(!r.ok)throw 0;const d=await r.json();renderScanTable(d.stocks||[]);}
-  catch{document.getElementById('scan-tbody').innerHTML='<tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted)">No results — trigger a scan first</td></tr>';}
+  catch{document.getElementById('scan-tbody').innerHTML='<tr><td colspan="16" style="text-align:center;padding:30px;color:var(--muted)">No results — trigger a scan first</td></tr>';}
 }
 
 // ── Weekly Backlog ─────────────────────────────────────────────
@@ -1388,7 +1396,7 @@ function renderBacklog(){
   if(!_backlogWeeks.length){
     lbl.textContent='—';
     meta.textContent='';
-    tbody.innerHTML='<tr><td colspan="15" style="text-align:center;padding:24px;color:var(--muted)">No weekly snapshots yet — data will appear after the first automatic scan</td></tr>';
+    tbody.innerHTML='<tr><td colspan="16" style="text-align:center;padding:24px;color:var(--muted)">No weekly snapshots yet — data will appear after the first automatic scan</td></tr>';
     prev.disabled=true; next.disabled=true;
     return;
   }
@@ -1402,7 +1410,7 @@ function renderBacklog(){
   next.disabled=_backlogIdx<=0;
   // Render table
   if(!(w.stocks||[]).length){
-    tbody.innerHTML='<tr><td colspan="15" style="text-align:center;padding:24px;color:var(--muted)">No stocks in this snapshot</td></tr>';
+    tbody.innerHTML='<tr><td colspan="16" style="text-align:center;padding:24px;color:var(--muted)">No stocks in this snapshot</td></tr>';
     return;
   }
   tbody.innerHTML=(w.stocks||[]).map((s,i)=>`<tr onclick="openStock('${s.ticker}')">
@@ -1413,9 +1421,10 @@ function renderBacklog(){
     <td class="mt">${s.fair_price>0?'$'+fmtd(s.fair_price):'—'}</td>
     <td class="mt">${s.target_price>0?'$'+fmtd(s.target_price):'—'}</td>
     <td>${peCell(s)}</td>
+    <td>${epsRevCell(s)}</td>
     <td>${ogmBar(s.ogm)}</td><td>${sBadge(s.status)}</td>
-    <td class="${pCls(s.donos_1m)}">${s.donos_1m!=null?sgn(s.donos_1m)+' %':'—'}</td>
-    <td class="${pCls(s.donos_ytd)}">${s.donos_ytd!=null?sgn(s.donos_ytd)+' %':'—'}</td>
+    <td class="${pCls(s.donos_1m)}">${s.donos_1m!=null?sgn(s.donos_1m)+'&nbsp;%':'—'}</td>
+    <td class="${pCls(s.donos_ytd)}">${s.donos_ytd!=null?sgn(s.donos_ytd)+'&nbsp;%':'—'}</td>
   </tr>`).join('');
 }
 async function pollScanStatus(){
@@ -1447,7 +1456,7 @@ async function pollScanStatus(){
 }
 function renderScanTable(stocks){
   document.getElementById('scan-cnt').textContent=stocks.length?stocks.length+' stocks':'';
-  if(!stocks.length){document.getElementById('scan-tbody').innerHTML='<tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted)">No results</td></tr>';return;}
+  if(!stocks.length){document.getElementById('scan-tbody').innerHTML='<tr><td colspan="16" style="text-align:center;padding:30px;color:var(--muted)">No results</td></tr>';return;}
   document.getElementById('scan-tbody').innerHTML=stocks.map((s,i)=>`<tr onclick="openStock('${s.ticker}')">
     <td class="rn">#${i+1}</td><td><span class="tt">${s.ticker}</span>${rankChangeBadge(s.rank_change)}</td><td>${s.ime||s.ticker}</td>
     <td class="mt">${s.sektor||'—'}</td><td class="mt">${s.mcap||'—'}</td>
@@ -1456,9 +1465,10 @@ function renderScanTable(stocks){
     <td class="mt">${s.fair_price>0?'$'+fmtd(s.fair_price):'—'}</td>
     <td class="mt">${s.target_price>0?'$'+fmtd(s.target_price):'—'}</td>
     <td>${peCell(s)}</td>
+    <td>${epsRevCell(s)}</td>
     <td>${ogmBar(s.ogm)}</td><td>${sBadge(s.status)}</td>
-    <td class="${pCls(s.donos_1m)}">${s.donos_1m!=null?sgn(s.donos_1m)+' %':'—'}</td>
-    <td class="${pCls(s.donos_ytd)}">${s.donos_ytd!=null?sgn(s.donos_ytd)+' %':'—'}</td>
+    <td class="${pCls(s.donos_1m)}">${s.donos_1m!=null?sgn(s.donos_1m)+'&nbsp;%':'—'}</td>
+    <td class="${pCls(s.donos_ytd)}">${s.donos_ytd!=null?sgn(s.donos_ytd)+'&nbsp;%':'—'}</td>
   </tr>`).join('');
 }
 async function loadSchedule(){

@@ -1539,6 +1539,28 @@ def _fetch_index_pe() -> dict:
     return out
 
 
+def _eps_revision_stats(trend: dict, period: str) -> dict:
+    """How the analyst EPS consensus for one fiscal period ("0y" / "+1y", see
+    dp.get_eps_trend) moved: % change vs 30 and 90 days ago, plus analysts who
+    raised/cut it in the last 30 days. A price drop with a steady consensus is a
+    real discount; a drop with falling estimates is the market pricing in worse
+    results. The % change needs a positive old estimate (loss → profit has none)."""
+    row = trend.get(period) or {}
+    cur = row.get("current")
+
+    def _chg(old):
+        return round((cur / old - 1) * 100, 1) if cur is not None and old and old > 0 else None
+
+    return {
+        "current":  round(cur, 2) if cur is not None else None,
+        "currency": row.get("currency"),
+        "chg_30d":  _chg(row.get("30d")),
+        "chg_90d":  _chg(row.get("90d")),
+        "up_30d":   row.get("up_30d"),
+        "down_30d": row.get("down_30d"),
+    }
+
+
 def _fair_price(info: dict, sector, rev_growth, eps_growth, gross_margin, peg, trailing_pe):
     """Custom growth-adjusted fair value estimate — independent of the OGM score.
 
@@ -1917,6 +1939,10 @@ def _run_scan_inner(scan_date_str: str | None = None):
             idx_pe    = index_pe.get(idx_etf)
             pe_vs_idx = round((pe_now / idx_pe - 1) * 100, 1) if pe_now and idx_pe else None
 
+            # ── Analyst EPS revisions, next fiscal year. Today's consensus only, so
+            #    skipped for historical scans (same reason as the rev-growth filter) ─
+            eps_rev = _eps_revision_stats(dp.get_eps_trend(ticker) if not scan_date else {}, "+1y")
+
             # ── Assemble output ───────────────────────────────────────────────
             summary = {
                 "ticker":       ticker,
@@ -1930,6 +1956,9 @@ def _run_scan_inner(scan_date_str: str | None = None):
                 "pe_index":     PE_INDEX_LABEL[idx_etf],
                 "pe_index_val": round(idx_pe, 1) if idx_pe else None,
                 "pe_vs_index":  pe_vs_idx,
+                "eps_rev_90d":  eps_rev["chg_90d"],
+                "eps_up_30d":   eps_rev["up_30d"],
+                "eps_down_30d": eps_rev["down_30d"],
                 "target_price": round(cand["target_price"], 2),
                 "mcap":         _fmt_mcap(mcap_raw or mcap),
                 "rev_growth":   round(rev_growth * 100, 1) if rev_growth is not None else None,
