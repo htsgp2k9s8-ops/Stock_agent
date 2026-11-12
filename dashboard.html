@@ -346,6 +346,126 @@ tbody td{padding:6px 10px;vertical-align:middle}
 #ml-login-btn:hover{opacity:.85}
 #ml-login-err{margin-top:8px;font-size:11px;color:#f87171;min-height:16px;text-align:center}
 </style>
+<style>
+/* ── Phones & tablets ─────────────────────────────────────────────────────────
+   Everything below sits in media queries, so the desktop layout is unchanged.
+   ≤900px: menu behind a ☰ button. ≤768px: one column, cards instead of wide tables,
+   bigger text and tap targets. Touch screens: chart range buttons instead of
+   pinch/drag zoom, which would block page scrolling. */
+.tn-burger,.rng{display:none}
+@media (max-width:900px){
+  .topnav{height:54px;padding:0 10px}
+  .tn-logo{gap:8px;padding-right:0;margin-right:auto;border-right:none}
+  .tn-logo .sb-logo-ring{width:40px;height:40px}
+  .tn-logo .sb-logo-text .tag{display:none}
+  .tn-right,.api-status span{display:none}
+  .tn-burger{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin-left:10px;background:none;border:1px solid var(--border);border-radius:8px;color:var(--text);cursor:pointer}
+  .topnav.menu-open .tn-burger{background:rgba(255,255,255,.08)}
+  .tn-links{display:none;position:absolute;top:100%;left:0;right:0;flex-direction:column;align-items:stretch;gap:0;padding:4px 10px 12px;background:var(--card);border-bottom:1px solid var(--border);box-shadow:0 12px 32px rgba(0,0,0,.5);max-height:calc(100vh - 54px);max-height:calc(100dvh - 54px);overflow-y:auto}
+  .topnav.menu-open .tn-links{display:flex}
+  .tn-links>.tn-item:first-child{display:none}
+  /* group labels come from data-m, without the ▾; the link text stays as it was for desktop */
+  .tn-links .tn-link{padding:14px 10px 4px;font-size:0;color:var(--muted);background:none;cursor:default}
+  .tn-links .tn-link::before{content:attr(data-m);font-size:11px;text-transform:uppercase;letter-spacing:.8px}
+  .tn-dd{display:block;position:static;min-width:0;padding:0;background:none;border:none;box-shadow:none}
+  .tn-dd-item{padding:12px 10px;font-size:15px;color:var(--text);white-space:normal}
+}
+@media (max-width:768px){
+  body{font-size:13px}
+  .sec.active{padding:12px 10px 0}
+  #sec-feed.active{padding:0}
+  #sec-stock>.toolbar{padding:0 0 12px!important}
+  .toolbar .inp{flex:1 1 150px;min-width:0;width:auto!important}
+  .scanbar{flex-wrap:wrap}
+  /* one column */
+  .col2{grid-template-columns:minmax(0,1fr)}
+  .feed-page-layout{flex-direction:column;min-height:0}
+  .feed-left{border-right:none}
+  .feed-right{width:auto;padding:16px 12px 24px;border-top:1px solid var(--border)}
+  .market-panel{position:static}
+  .feed-wrap{padding:16px 12px}
+  .post-card{padding:16px}
+  .feed-modal-wrap,.fin-modal-wrap{padding:10px 6px}
+  .feed-modal-inner{padding:52px 16px 24px}
+  .fin-modal-inner{padding:52px 14px 20px}
+  .feed-modal-close,.fin-modal-close{width:40px;height:40px;line-height:40px}
+  .fin-metric-grid,.fin-metric-grid-5,.fin-bs-grid,.fin-ratio-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi-bar{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .spc-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  /* stock header: name on top, price and OGM below */
+  .s-hdr{padding:14px}
+  .s-hdr-row{flex-wrap:wrap;gap:10px 16px}
+  .s-hdr-row>div:first-child{flex:1 1 100%!important}
+  .s-hdr-row>div:nth-child(2){padding:0!important;text-align:left!important}
+  .s-hdr-row>div:nth-child(2)>div:first-child{font-size:28px!important}
+  .s-hdr-row>div:last-child{margin-left:auto}
+  #sell-s-hdr,#bottom-s-hdr{padding:14px!important}
+  /* score rows: the fixed label and value widths left no room for the bar */
+  .sr-lbl,.sr-raw,.sr-pts,.sr-max{width:auto}
+  .sr-lbl{flex:1 1 0;min-width:0}
+  .sr-bar{flex:0 0 26%}
+  .sr-pts:empty,.sr-max:empty{display:none}
+  /* "Kvaliteta in popust": label and value side by side, explanation below */
+  #s-quality table,#s-quality tbody{display:block}
+  #s-quality thead{display:none}
+  #s-quality tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:2px 12px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+  #s-quality td{padding:0!important;white-space:normal!important}
+  #s-quality td:nth-child(2){text-align:right}
+  #s-quality td:nth-child(3),#s-quality td[colspan]{grid-column:1/-1}
+  /* calendar: seven narrow days, the count without the word */
+  .cal-week-grid{gap:4px}
+  .cal-day-box{min-height:62px;padding:8px 2px;text-align:center}
+  .cal-day-num{font-size:17px}
+  .cal-day-badge{justify-content:center;font-size:0}
+  .cal-day-badge strong{font-size:12px}
+  /* tables: the leading # goes, the ticker column stays put while the rest scrolls */
+  .t-rank>*>tr>:first-child:not([colspan]){display:none}
+  .t-rank>*>tr>:nth-child(2):not([colspan]),.t-stick>*>tr>:first-child:not([colspan]){position:sticky;left:0;z-index:1;background:var(--bg);box-shadow:inset -1px 0 0 var(--border)}
+  .t-rank>thead>tr>:nth-child(2),.t-stick>thead>tr>:first-child{z-index:2;background:var(--card2)}
+  .card .t-stick>tbody>tr>:first-child{background:var(--card)}
+  .t-rank>tbody>tr.sector-sel>td:nth-child(2):not([colspan]){background:#0d1d39}
+  .t-rank>tbody>tr>td:not(:nth-child(2)),.t-stick>tbody>tr>td:not(:first-child){white-space:nowrap}
+  .anp-table{min-width:0!important}
+  .hide-c2>*>tr>:nth-child(2):not([colspan]),.hide-c3>*>tr>:nth-child(3):not([colspan]),.hide-c4>*>tr>:nth-child(4):not([colspan]),.hide-c5>*>tr>:nth-child(5):not([colspan]){display:none}
+  /* Growth Radar and Watchlist: each row becomes a card (cells carry c-* classes) */
+  .t-cards>thead{display:none}
+  .t-cards,.t-cards>tbody{display:block}
+  .t-cards>tbody>tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:12px;border-bottom:1px solid var(--border)}
+  .t-cards>tbody>tr>td{min-width:0;padding:0}
+  .t-cards>tbody>tr>td[colspan]{grid-column:1/-1}
+  .t-cards td[data-l]{grid-column:span 2}
+  .t-cards td[data-l]::before{content:attr(data-l);display:block;margin-bottom:2px;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+  .t-cards .c-rn{grid-area:1/1;align-self:center}
+  .t-cards .c-tk{grid-area:1/2/2/5;align-self:center}
+  .t-cards .c-og{grid-area:1/5/2/7;align-self:center}
+  .t-cards .c-co{grid-area:2/1/3/5;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .t-cards .c-cap{grid-area:2/5/3/7;text-align:right}
+  .t-cards .c-x{display:none}
+  .t-cards .c-pr{order:-1}
+  .t-cards .c-late{order:1}
+  .t-cards .c-st{grid-column:1/-1;order:2}
+  .t-cards .c-del{grid-column:5/7;order:2;text-align:right}
+  #wl-tbody .c-st{grid-column:1/5}
+  .t-cards .tt{font-size:15px}
+  .t-cards .ob{min-width:0}
+  /* text no smaller than ~11px (class-based labels, then inline-styled ones) */
+  thead th,.badge,.kpi-lbl,.sc-lbl,.sc-sub,.fc-lbl,.spc-lbl,.cal-day-name,.chart-title,.s-ogm-lbl,.s-hdr .sub,.scanbar,.scanbar-ts,.rn,.sr-max,.mkt-sym,.mkt-chg,.post-meta,.post-cat,.market-panel-hdr,.fin-metric-label,.fin-bs-label,.fin-ratio-label,.fin-section-hdr,.fin-est-label{font-size:11px}
+  [style*="font-size:8"],[style*="font-size:9"],[style*="font-size:10px"],[style*="font-size:10.5px"]{font-size:11px!important}
+  .tt{font-size:13.5px}
+  /* fingers need ~40px */
+  .btn,.btn-sm,.tab-btn,.cal-tab-btn,.feed-tab,.cal-nav-btn,.backlog-nav-btn{min-height:40px}
+  .btn{padding:9px 14px;font-size:12.5px}
+  .tab-btn,.cal-tab-btn{padding:9px 14px;font-size:13px}
+  /* iOS Safari zooms into any input with text under 16px */
+  input,select,textarea{font-size:16px!important}
+}
+@media (max-width:768px),(hover:none) and (pointer:coarse){
+  .chart-hint{display:none}
+  .chart-title{flex-wrap:wrap;gap:6px}
+  .rng{display:inline-flex;gap:4px;vertical-align:middle}
+  .rng button{min-width:44px;height:34px;padding:0 10px;font-size:12px;font-weight:700;font-family:inherit;color:var(--a2);background:var(--card);border:1px solid var(--border);border-radius:7px;cursor:pointer}
+}
+</style>
 </head>
 <body>
 <div id="ui-root">
@@ -358,14 +478,14 @@ tbody td{padding:6px 10px;vertical-align:middle}
   <div class="tn-links">
     <div class="tn-item" onclick="navToFeed('weekly')" title="Home"><span class="tn-link tn-home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span></div>
     <div class="tn-item tn-has-dd" style="position:relative">
-      <span class="tn-link" id="tnl-feed">Feed &#9662;</span>
+      <span class="tn-link" id="tnl-feed" data-m="Feed">Feed &#9662;</span>
       <div class="tn-dd">
         <div class="tn-dd-item" id="tndd-technical" onclick="navToFeed('technical')">The Boring Million Secret</div>
         <div class="tn-dd-item" id="tndd-weekly" onclick="navToFeed('weekly')">Morning Brief</div>
       </div>
     </div>
     <div class="tn-item tn-has-dd">
-      <span class="tn-link" id="tnl-analysis">Analysis &#9662;</span>
+      <span class="tn-link" id="tnl-analysis" data-m="Analysis">Analysis &#9662;</span>
       <div class="tn-dd">
         <div class="tn-dd-item" onclick="navTo('scanner')">Growth Radar</div>
         <div class="tn-dd-item" onclick="navTo('bottom')">Correction Finder</div>
@@ -376,7 +496,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
       </div>
     </div>
     <div class="tn-item tn-has-dd">
-      <span class="tn-link" id="tnl-portfolio">Portfolio &#9662;</span>
+      <span class="tn-link" id="tnl-portfolio" data-m="Portfolio">Portfolio &#9662;</span>
       <div class="tn-dd">
         <div class="tn-dd-item" onclick="navTo('portfolio')">Boring Million Portfolio</div>
         <div class="tn-dd-item" onclick="navTo('myportfolio')">My Portfolio</div>
@@ -384,7 +504,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
       </div>
     </div>
     <div class="tn-item tn-has-dd">
-      <span class="tn-link" id="tnl-overview">Overview &#9662;</span>
+      <span class="tn-link" id="tnl-overview" data-m="Overview">Overview &#9662;</span>
       <div class="tn-dd">
         <div class="tn-dd-item" onclick="navTo('sectors')">Sectors</div>
         <div class="tn-dd-item" onclick="navTo('calendar')">Calendar</div>
@@ -398,6 +518,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
     </button>
   </div>
   <div class="api-status"><div class="dot" id="api-dot"></div><span id="api-lbl">Connecting&hellip;</span></div>
+  <button class="tn-burger" onclick="toggleMenu()" aria-label="Meni"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 </nav>
 <div class="main">
     <div class="content">
@@ -427,7 +548,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
         <span id="scan-cnt" style="color:var(--muted);font-size:11px;"></span>
       </div>
       <div id="scan-msg"></div>
-      <div class="tw"><table>
+      <div class="tw"><table class="t-cards">
         <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Cap</th><th>Rev Gr.</th><th>MA Dist</th><th>Price</th><th>Fair Price</th><th>Target</th><th>P/E vs Idx</th><th title="Sprememba napovedi EPS analitikov za naslednje leto v 90 dneh; ▲▼ = revizije v zadnjih 30 dneh">EPS Rev.</th><th>OGM</th><th>Status</th><th>1M</th><th>YTD</th></tr></thead>
         <tbody id="scan-tbody"><tr><td colspan="16" style="text-align:center;padding:30px;color:var(--muted);">Loading&hellip;</td></tr></tbody>
       </table></div>
@@ -441,7 +562,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
         <button class="backlog-nav-btn" id="backlog-next" onclick="backlogNav(-1)" title="Novejši teden">&#x203A;</button>
       </div>
       <div class="backlog-meta" id="backlog-meta"></div>
-      <div class="tw"><table>
+      <div class="tw"><table class="t-cards">
         <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Cap</th><th>Rev Gr.</th><th>MA Dist</th><th>Price</th><th>Fair Price</th><th>Target</th><th>P/E vs Idx</th><th title="Sprememba napovedi EPS analitikov za naslednje leto v 90 dneh; ▲▼ = revizije v zadnjih 30 dneh">EPS Rev.</th><th>OGM</th><th>Status</th><th>1M</th><th>YTD</th></tr></thead>
         <tbody id="backlog-tbody"><tr><td colspan="16" style="text-align:center;padding:30px;color:var(--muted)">No weekly snapshots yet — data will appear after the first automatic scan</td></tr></tbody>
       </table></div>
@@ -505,7 +626,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
       </div>
       <!-- Signali -->
       <div class="tab-pane" id="tp-signali">
-        <div class="tw"><table>
+        <div class="tw"><table class="t-stick">
           <thead><tr><th>Signal Date</th><th>Price</th><th>OGM ob signalu</th><th>Max Price 12M</th><th>Max Return</th><th>Min Price 12M</th><th>Max Loss</th></tr></thead>
           <tbody id="s-sig-tbody"><tr><td colspan="7" style="text-align:center;padding:22px;color:var(--muted)">No signals yet</td></tr></tbody>
         </table></div>
@@ -515,7 +636,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
         <div id="ss-sector-detail" style="display:none"><div class="sector-hdr" id="ss-sector-hdr"></div></div>
         <div class="chart-wrap" id="ss-sector-chart-wrap" style="display:none"><div class="chart-title">PRIMERJAVA SEKTORJEV &mdash; YTD (%)</div><div class="ch160"><canvas id="ss-sector-chart"></canvas></div></div>
         <div id="ss-sector-tbl-msg"></div>
-        <div class="tw"><table><thead><tr><th>#</th><th>Sector</th><th>ETF</th><th>1M</th><th>3M</th><th>YTD</th><th>1Y</th><th>RSI</th></tr></thead>
+        <div class="tw"><table class="t-rank hide-c3"><thead><tr><th>#</th><th>Sector</th><th>ETF</th><th>1M</th><th>3M</th><th>YTD</th><th>1Y</th><th>RSI</th></tr></thead>
           <tbody id="ss-sector-tbody"><tr><td colspan="8" style="text-align:center;padding:22px;color:var(--muted)">Loading&hellip;</td></tr></tbody>
         </table></div>
       </div>
@@ -569,7 +690,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
       <div class="chart-wrap" style="margin-bottom:0"><div class="chart-title">ALOKACIJA PORTFELJA</div><div class="ch280"><canvas id="port-donut-chart"></canvas></div></div>
     </div>
     <!-- positions table -->
-    <div class="tw"><table>
+    <div class="tw"><table class="t-stick hide-c2 hide-c3">
       <thead><tr><th>Ticker</th><th>Company</th><th>Sector</th><th>Shares</th><th>Avg Cost</th><th>Price</th><th>Target Price</th><th>Invested</th><th>Value</th><th>P&amp;L</th><th>P&amp;L %</th></tr></thead>
       <tbody id="port-tbody"><tr><td colspan="11" style="text-align:center;padding:30px;color:var(--muted)">Loading&hellip;</td></tr></tbody>
     </table></div>
@@ -595,7 +716,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
       </div>
     </div>
     <div id="wl-msg"></div>
-    <div class="tw" id="wl-tbl-wrap" style="display:none"><table>
+    <div class="tw" id="wl-tbl-wrap" style="display:none"><table class="t-cards">
       <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Cap</th><th>Rev Gr.</th><th>MA Dist</th><th>Price</th><th>Target</th><th>YTD</th><th>3Y</th><th>OGM</th><th>Status</th><th></th></tr></thead>
       <tbody id="wl-tbody"></tbody>
     </table></div>
@@ -626,7 +747,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
       </div>
       <div id="sell-r-msg"></div>
       <div id="sell-scan-info" style="font-size:11px;color:var(--muted);margin-bottom:9px;min-height:14px"></div>
-      <div class="tw"><table>
+      <div class="tw"><table class="t-rank hide-c3">
         <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Price</th><th>Sell Risk</th><th>Status</th><th>Action</th><th>RSI</th><th>3M Ret.</th><th>10/200</th><th>50/200</th><th>PE Stretch</th></tr></thead>
         <tbody id="sell-r-tbody"><tr><td colspan="12" style="text-align:center;padding:30px;color:var(--muted)">Zaženite sken trga ali vnesite custom tickers</td></tr></tbody>
       </table></div>
@@ -671,7 +792,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
       <span id="div-cnt" style="color:var(--muted);font-size:11px"></span>
     </div>
     <div id="div-msg"></div>
-    <div class="tw"><table>
+    <div class="tw"><table class="t-rank hide-c3 hide-c4">
       <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Ex-Date</th><th>Pay Date</th><th>Price</th><th>Yield</th><th>Div Amount</th><th>EPS Gr. YoY</th><th>RSI</th><th>Recovery Score</th></tr></thead>
       <tbody id="div-tbody"><tr><td colspan="12" style="text-align:center;padding:30px;color:var(--muted)">Zaženite scan za prikaz rezultatov</td></tr></tbody>
     </table></div>
@@ -686,7 +807,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
       <span id="dip-cnt" style="color:var(--muted);font-size:11px"></span>
     </div>
     <div id="dip-msg"></div>
-    <div class="tw"><table>
+    <div class="tw"><table class="t-rank hide-c3 hide-c4">
       <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Tier</th><th>Drop</th><th>Price</th><th>Take Profit</th><th>Hist. Hit Rate</th><th>RSI</th><th>Dip Score</th></tr></thead>
       <tbody id="dip-tbody"><tr><td colspan="11" style="text-align:center;padding:30px;color:var(--muted)">Zaženite scan za prikaz rezultatov</td></tr></tbody>
     </table></div>
@@ -698,7 +819,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
     <div class="chart-wrap" id="sec-sector-chart-wrap" style="display:none"><div class="chart-title">PRIMERJAVA SEKTORJEV &mdash; YTD (%)</div><div class="ch160"><canvas id="sec-bar-chart"></canvas></div></div>
     <div class="toolbar"><button class="btn" onclick="loadSectors()">&#x21BA; Refresh</button><span id="sec-ts" style="color:var(--muted);font-size:11px"></span></div>
     <div id="sec-msg"></div>
-    <div class="tw"><table><thead><tr><th>#</th><th>Sector</th><th>ETF</th><th>1M</th><th>3M</th><th>YTD</th><th>1Y</th><th>RSI</th></tr></thead>
+    <div class="tw"><table class="t-rank hide-c3"><thead><tr><th>#</th><th>Sector</th><th>ETF</th><th>1M</th><th>3M</th><th>YTD</th><th>1Y</th><th>RSI</th></tr></thead>
       <tbody id="sec-tbody"><tr><td colspan="8" style="text-align:center;padding:30px;color:var(--muted)">Loading&hellip;</td></tr></tbody>
     </table></div>
   </div>
@@ -711,7 +832,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
     <button class="cal-tab-btn"        id="cal-tab-dividends" onclick="switchCalTab('dividends')">Dividends</button>
   </div>
   <!-- Navigation bar -->
-  <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px;padding:6px 0">
+  <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:18px;padding:6px 0">
     <button class="cal-nav-btn" onclick="calNav(-1)">&#x2039;</button>
     <span id="cal-week-label" style="font-size:15px;font-weight:800;color:var(--text)">—</span>
     <button class="cal-nav-btn" onclick="calNav(1)">&#x203A;</button>
@@ -743,7 +864,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
         <span id="bottom-scan-progress" style="font-size:10.5px;color:var(--muted)"></span>
       </div>
       <div id="bottom-scan-msg"></div>
-      <div class="tw"><table>
+      <div class="tw"><table class="t-rank hide-c3 hide-c4 hide-c5">
         <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Cap</th><th>Price</th><th>Drop 52w</th><th>RSI</th><th>Dist MA200</th><th>Rev Gr.</th><th>EPS Gr.</th><th>Dna (n)</th><th>CF Score</th></tr></thead>
         <tbody id="bottom-scan-tbody"><tr><td colspan="13" style="text-align:center;padding:30px;color:var(--muted)">Zaženite scan za prikaz rezultatov</td></tr></tbody>
       </table></div>
@@ -787,7 +908,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
         <!-- Historical bottoms table -->
         <div class="card" style="margin-top:14px">
           <div style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:11px">Potrjena Zgodovinska Dna</div>
-          <div class="tw"><table>
+          <div class="tw"><table class="t-stick">
             <thead><tr><th>Datum</th><th>CF Score</th><th>Cena</th><th>RSI</th><th>Padec od High</th><th>Okrevanje 12w</th><th>Dist MA50</th><th>Dist MA200</th><th>Vol Spike</th></tr></thead>
             <tbody id="bottom-s-hist-tbody"></tbody>
           </table></div>
@@ -934,17 +1055,20 @@ tbody td{padding:6px 10px;vertical-align:middle}
 
 /* ── Chart zoom/pan helper ───────────────────────────────────────────────────
    Scroll wheel = zoom X axis  |  Click+drag = pan  |  Dbl-click = reset zoom
+   Touch screens: no pinch/drag, since a finger on the chart could no longer scroll
+   the page; 1L/3L/Vse buttons instead (_setRange). Same media query as the CSS.
 ──────────────────────────────────────────────────────────────────────────── */
+const _TOUCH = matchMedia('(max-width:768px),(hover:none) and (pointer:coarse)').matches;
 function _zoomOpts(resetBtnId) {
   return {
     zoom: {
-      wheel:  { enabled: true, speed: 0.08 },
-      pinch:  { enabled: true },
+      wheel:  { enabled: !_TOUCH, speed: 0.08 },
+      pinch:  { enabled: !_TOUCH },
       mode:   'x',
       onZoom: resetBtnId ? () => { const b=document.getElementById(resetBtnId); if(b) b.classList.add('visible'); } : undefined,
     },
     pan: {
-      enabled: true,
+      enabled: !_TOUCH,
       mode:    'x',
       onPan:   resetBtnId ? () => { const b=document.getElementById(resetBtnId); if(b) b.classList.add('visible'); } : undefined,
     },
@@ -954,6 +1078,15 @@ function _zoomOpts(resetBtnId) {
 function resetZoom(chart, resetBtnId) {
   if(chart) chart.resetZoom();
   if(resetBtnId){ const b=document.getElementById(resetBtnId); if(b) b.classList.remove('visible'); }
+}
+function _setRange(btn, weeks) {
+  // Range buttons: the last `weeks` of history (the main chart's forecast weeks stay
+  // visible up to the same span ahead); 0 = the whole chart
+  const ch = Chart.getChart(btn.closest('.chart-wrap').querySelector('canvas'));
+  if(!ch) return;
+  const n = ch.$hist || ch.data.labels.length, last = ch.data.labels.length - 1;
+  if(!weeks || weeks >= n){ ch.resetZoom('none'); return; }
+  ch.zoomScale('x', { min: n - weeks, max: Math.min(last, n - 1 + weeks) }, 'none');
 }
 
 /* ── Auth gate ──────────────────────────────────────────────────────────────
@@ -1066,7 +1199,13 @@ function setMsg(id,html,col){const el=document.getElementById(id);if(!el)return;
 const NAV_T={scanner:'Growth Radar',stock:'Single Stock',portfolio:'Boring Million Portfolio',watchlist:'Watchlist',sell:'Sell Radar',sectors:'Sectors',calendar:'Calendar',bottom:'Correction Finder'};
 const NAV_L={scanner:loadScanner,stock:()=>{},feed:loadFeed,admin:()=>loadAdminPosts(''),myportfolio:()=>{},portfolio:loadPortfolio,watchlist:loadWatchlist,sell:loadSell,bottom:loadBottomOnNav,dividends:loadDividends,dips:loadDips,sectors:loadSectors,calendar:loadCalendar};
 const NAV_GROUP={feed:"feed",admin:"feed",scanner:"analysis",bottom:"analysis",sell:"analysis",dividends:"analysis",dips:"analysis",stock:"analysis",portfolio:"portfolio",myportfolio:"portfolio",watchlist:"portfolio",sectors:"overview",calendar:"overview","cal-earnings":"overview","cal-economic":"overview","cal-dividends":"overview"};
+function toggleMenu(open){
+  // ☰ menu on narrow screens: the links show only while the nav has .menu-open
+  document.querySelector('.topnav').classList.toggle('menu-open',open);
+}
 function navTo(id){
+  // Picked from the ☰ menu: close it and start the new page at the top
+  if(document.querySelector('.topnav.menu-open')){toggleMenu(false);window.scrollTo(0,0);}
   const calSubs=["cal-earnings","cal-economic","cal-dividends"];
   const isCalSub=calSubs.includes(id);
   const secId=(isCalSub||id==='calendar')?"calendar":id;
@@ -1418,19 +1557,7 @@ function renderBacklog(){
     tbody.innerHTML='<tr><td colspan="16" style="text-align:center;padding:24px;color:var(--muted)">No stocks in this snapshot</td></tr>';
     return;
   }
-  tbody.innerHTML=(w.stocks||[]).map((s,i)=>`<tr onclick="openStock('${s.ticker}')">
-    <td class="rn">#${i+1}</td><td><span class="tt">${s.ticker}</span></td><td>${s.ime||s.ticker}</td>
-    <td class="mt">${s.sektor||'—'}</td><td class="mt">${s.mcap||'—'}</td>
-    <td class="${pCls(s.rev_growth)}">${s.rev_growth!=null?fmtd(s.rev_growth,1)+' %':'—'}</td>
-    <td>${distCell(s.dist_ma,s.ma_type,s.dist_ma200)}</td><td>$${fmtd(s.cena)}</td>
-    <td class="mt">${s.fair_price>0?'$'+fmtd(s.fair_price):'—'}</td>
-    <td class="mt">${s.target_price>0?'$'+fmtd(s.target_price):'—'}</td>
-    <td>${peCell(s)}</td>
-    <td>${epsRevCell(s)}</td>
-    <td>${ogmBar(s.ogm)}</td><td>${sBadge(s.status)}</td>
-    <td class="${pCls(s.donos_1m)}">${s.donos_1m!=null?sgn(s.donos_1m)+'&nbsp;%':'—'}</td>
-    <td class="${pCls(s.donos_ytd)}">${s.donos_ytd!=null?sgn(s.donos_ytd)+'&nbsp;%':'—'}</td>
-  </tr>`).join('');
+  tbody.innerHTML=(w.stocks||[]).map((s,i)=>scanRow(s,i)).join('');
 }
 async function pollScanStatus(){
   try{const r=await fetch(API+'/api/scan/status');const d=await r.json();
@@ -1459,22 +1586,27 @@ async function pollScanStatus(){
     }
   }catch{}
 }
+function scanRow(s,i,badge=''){
+  // One Growth Radar row (Live and Backlog). The c-* classes and data-l labels lay the
+  // row out as a card on phones (.t-cards); on desktop they change nothing.
+  return`<tr onclick="openStock('${s.ticker}')">
+    <td class="rn c-rn">#${i+1}</td><td class="c-tk"><span class="tt">${s.ticker}</span>${badge}</td><td class="c-co">${s.ime||s.ticker}</td>
+    <td class="mt c-x">${s.sektor||'—'}</td><td class="mt c-cap">${s.mcap||'—'}</td>
+    <td class="${pCls(s.rev_growth)} c-late" data-l="Rev Gr.">${s.rev_growth!=null?fmtd(s.rev_growth,1)+' %':'—'}</td>
+    <td data-l="MA Dist">${distCell(s.dist_ma,s.ma_type,s.dist_ma200)}</td><td class="c-pr" data-l="Price">$${fmtd(s.cena)}</td>
+    <td class="mt" data-l="Fair Price">${s.fair_price>0?'$'+fmtd(s.fair_price):'—'}</td>
+    <td class="mt" data-l="Target">${s.target_price>0?'$'+fmtd(s.target_price):'—'}</td>
+    <td data-l="P/E vs Idx">${peCell(s)}</td>
+    <td data-l="EPS Rev.">${epsRevCell(s)}</td>
+    <td class="c-og">${ogmBar(s.ogm)}</td><td class="c-st">${sBadge(s.status)}</td>
+    <td class="${pCls(s.donos_1m)} c-late" data-l="1M">${s.donos_1m!=null?sgn(s.donos_1m)+'&nbsp;%':'—'}</td>
+    <td class="${pCls(s.donos_ytd)} c-late" data-l="YTD">${s.donos_ytd!=null?sgn(s.donos_ytd)+'&nbsp;%':'—'}</td>
+  </tr>`;
+}
 function renderScanTable(stocks){
   document.getElementById('scan-cnt').textContent=stocks.length?stocks.length+' stocks':'';
   if(!stocks.length){document.getElementById('scan-tbody').innerHTML='<tr><td colspan="16" style="text-align:center;padding:30px;color:var(--muted)">No results</td></tr>';return;}
-  document.getElementById('scan-tbody').innerHTML=stocks.map((s,i)=>`<tr onclick="openStock('${s.ticker}')">
-    <td class="rn">#${i+1}</td><td><span class="tt">${s.ticker}</span>${rankChangeBadge(s.rank_change)}</td><td>${s.ime||s.ticker}</td>
-    <td class="mt">${s.sektor||'—'}</td><td class="mt">${s.mcap||'—'}</td>
-    <td class="${pCls(s.rev_growth)}">${s.rev_growth!=null?fmtd(s.rev_growth,1)+' %':'—'}</td>
-    <td>${distCell(s.dist_ma,s.ma_type,s.dist_ma200)}</td><td>$${fmtd(s.cena)}</td>
-    <td class="mt">${s.fair_price>0?'$'+fmtd(s.fair_price):'—'}</td>
-    <td class="mt">${s.target_price>0?'$'+fmtd(s.target_price):'—'}</td>
-    <td>${peCell(s)}</td>
-    <td>${epsRevCell(s)}</td>
-    <td>${ogmBar(s.ogm)}</td><td>${sBadge(s.status)}</td>
-    <td class="${pCls(s.donos_1m)}">${s.donos_1m!=null?sgn(s.donos_1m)+'&nbsp;%':'—'}</td>
-    <td class="${pCls(s.donos_ytd)}">${s.donos_ytd!=null?sgn(s.donos_ytd)+'&nbsp;%':'—'}</td>
-  </tr>`).join('');
+  document.getElementById('scan-tbody').innerHTML=stocks.map((s,i)=>scanRow(s,i,rankChangeBadge(s.rank_change))).join('');
 }
 async function loadSchedule(){
   try{
@@ -1715,14 +1847,16 @@ function renderMainChart(d){
     interaction:{mode:'index',intersect:false},
     plugins:{
       zoom:_zoomOpts('rzoom-main'),
-      legend:{labels:{color:'#94a3b8',font:{size:10},boxWidth:12}}
+      // touch screens: smaller legend keys and level dates leave more room for the chart
+      legend:{labels:{color:'#94a3b8',font:{size:10},boxWidth:_TOUCH?8:12,padding:_TOUCH?6:10}}
     },
     scales:{
-      x:{ticks:{color:'#475569',maxTicksLimit:8,font:{size:9.5}},grid:{color:'rgba(255,255,255,.04)'}},
+      x:{ticks:{color:'#475569',maxTicksLimit:_TOUCH?4:8,maxRotation:_TOUCH?0:50,font:{size:9.5}},grid:{color:'rgba(255,255,255,.04)'}},
       yv:{type:'linear',position:'right',display:false,grid:{drawOnChartArea:false}},
       yp:{type:'linear',position:'left',max:yMax,ticks:{color:'#475569',font:{size:9.5}},grid:{color:'rgba(255,255,255,.04)'}},
       yo:{type:'linear',position:'right',min:0,max:100,ticks:{color:'#4ade80',font:{size:9.5}},grid:{drawOnChartArea:false}},
     }}});
+  _sChart.$hist=N;  // range buttons count history weeks; the rest are forecast
   renderFairNote(fv,d.cena);
 }
 
@@ -1886,7 +2020,7 @@ async function loadStockFinancials(){
     const hasFmp=qs.some(q=>q.revenue_est!=null||q.eps_est!=null);
     let html=`<div style="overflow-x:auto">
     <div style="font-size:10.5px;color:var(--muted);margin-bottom:10px">Vir: SEC XBRL (dejanski rezultati) · Ocene: kmalu (FMP)</div>
-    <table class="anp-table" style="min-width:680px">
+    <table class="anp-table t-stick" style="min-width:680px">
     <thead><tr>
       <th>Kvartal</th>
       <th style="text-align:right">Revenue</th>
@@ -2177,7 +2311,7 @@ function renderPerfTable(d){
       +periods.map(p=>`<td style="text-align:right">${fmt(pct(arr,p.idx))}</td>`).join('')+'</tr>';
   }
   el.innerHTML=`<div class="tw">
-    <table style="width:100%;font-size:12px">
+    <table class="t-stick" style="width:100%;font-size:12px">
       <thead><tr><th></th>${hdr}</tr></thead>
       <tbody>
         ${row('Boring Million Portfolio','#60a5fa',port)}
@@ -2304,27 +2438,28 @@ function wlRender(){
   document.getElementById('wl-tbody').innerHTML=keys.map(tk=>{
     const s=_wlItems[tk]||{};
     const del=`<button class="btn btn-r btn-sm" onclick="event.stopPropagation();wlRemove('${tk}')" style="padding:3px 9px;font-size:10px">✕ Remove</button>`;
+    // c-* classes and data-l labels: card layout on phones, as in scanRow()
     if(s.loading){
-      return`<tr><td class="rn">…</td><td><span class="tt">${tk}</span></td><td colspan="11"><span class="spin"></span>Analyzing…</td><td>${del}</td></tr>`;
+      return`<tr><td class="rn c-rn">…</td><td class="c-tk"><span class="tt">${tk}</span></td><td colspan="11"><span class="spin"></span>Analyzing…</td><td class="c-del">${del}</td></tr>`;
     }
     if(s.error){
-      return`<tr><td class="rn">—</td><td><span class="tt">${tk}</span></td><td colspan="11" class="mt" style="color:var(--red)">${s.error}</td><td>${del}</td></tr>`;
+      return`<tr><td class="rn c-rn">—</td><td class="c-tk"><span class="tt">${tk}</span></td><td colspan="11" class="mt" style="color:var(--red)">${s.error}</td><td class="c-del">${del}</td></tr>`;
     }
     if(!s.loaded){
-      return`<tr><td class="rn">—</td><td><span class="tt">${tk}</span></td><td colspan="11" class="mt">Pending…</td><td>${del}</td></tr>`;
+      return`<tr><td class="rn c-rn">—</td><td class="c-tk"><span class="tt">${tk}</span></td><td colspan="11" class="mt">Pending…</td><td class="c-del">${del}</td></tr>`;
     }
     i++;
     const c=s.components||{};
     return`<tr onclick="wlOpenStock('${tk}')">
-      <td class="rn">#${i}</td><td><span class="tt">${s.ticker||tk}</span></td><td>${s.ime||tk}</td>
-      <td class="mt">${s.sektor||'—'}</td><td class="mt">${s.mcap||'—'}</td>
-      <td class="${pCls(s.rev_growth)}">${s.rev_growth!=null?fmtd(s.rev_growth,1)+' %':'—'}</td>
-      <td>${distCell(s.dist_ma,s.ma_type,s.dist_ma200)}</td><td>$${fmtd(s.cena)}</td>
-      <td class="mt">${s.target_price>0?'$'+fmtd(s.target_price):'—'}</td>
-      <td class="${pCls(s.donos_ytd)}">${s.donos_ytd!=null?(s.donos_ytd>=0?'+':'')+fmtd(s.donos_ytd,1)+' %':'—'}</td>
-      <td class="${pCls(s.donos_3y)}">${s.donos_3y!=null?(s.donos_3y>=0?'+':'')+fmtd(s.donos_3y,1)+' %':'—'}</td>
-      <td>${ogmBar(s.ogm||0)}</td><td>${sBadge(s.status)}</td>
-      <td onclick="event.stopPropagation()">${del}</td>
+      <td class="rn c-rn">#${i}</td><td class="c-tk"><span class="tt">${s.ticker||tk}</span></td><td class="c-co">${s.ime||tk}</td>
+      <td class="mt c-x">${s.sektor||'—'}</td><td class="mt c-cap">${s.mcap||'—'}</td>
+      <td class="${pCls(s.rev_growth)} c-late" data-l="Rev Gr.">${s.rev_growth!=null?fmtd(s.rev_growth,1)+' %':'—'}</td>
+      <td data-l="MA Dist">${distCell(s.dist_ma,s.ma_type,s.dist_ma200)}</td><td class="c-pr" data-l="Price">$${fmtd(s.cena)}</td>
+      <td class="mt" data-l="Target">${s.target_price>0?'$'+fmtd(s.target_price):'—'}</td>
+      <td class="${pCls(s.donos_ytd)} c-late" data-l="YTD">${s.donos_ytd!=null?(s.donos_ytd>=0?'+':'')+fmtd(s.donos_ytd,1)+' %':'—'}</td>
+      <td class="${pCls(s.donos_3y)} c-late" data-l="3Y">${s.donos_3y!=null?(s.donos_3y>=0?'+':'')+fmtd(s.donos_3y,1)+' %':'—'}</td>
+      <td class="c-og">${ogmBar(s.ogm||0)}</td><td class="c-st">${sBadge(s.status)}</td>
+      <td class="c-del" onclick="event.stopPropagation()">${del}</td>
     </tr>`;
   }).join('');
 }
@@ -3325,6 +3460,11 @@ checkApi();setInterval(checkApi,30000);
 loadScanner();
 wlRender();
 _mlCheckAuth();
+// Range buttons next to every zoomable chart's reset button (CSS shows them on touch screens)
+document.querySelectorAll('.btn-reset-zoom').forEach(b=>b.insertAdjacentHTML('beforebegin',
+  '<span class="rng"><button onclick="_setRange(this,52)">1L</button><button onclick="_setRange(this,156)">3L</button><button onclick="_setRange(this,0)">Vse</button></span>'));
+// A tap outside the open ☰ menu closes it
+document.addEventListener('click',e=>{if(!e.target.closest('.topnav'))toggleMenu(false);});
 </script>
 
 </div>
