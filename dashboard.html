@@ -1466,17 +1466,6 @@ async function adminDelete(id){
   if(r.status===401){alert('Napačno geslo.');return;}
   loadAdminPosts(pw);
 }
-// Restore section from URL hash on load
-(function(){
-  const h=(location.hash||'').replace('#','');
-  const feedSubs=['feed-weekly','feed-economic','feed-technical'];
-  if(feedSubs.includes(h)){
-    navToFeed(h.replace('feed-',''));return;
-  }
-  const valid=Object.keys(NAV_GROUP).concat(['feed','calendar']);
-  if(h==='feed'){navToFeed('weekly');return;}
-  navTo(valid.includes(h)?h:'feed');
-})();
 function openStock(ticker){
   navTo('stock');
   setTimeout(()=>{
@@ -3456,6 +3445,18 @@ function renderTrainStatus(d){
 function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 /* ── init ─────────────────────────────────────────────────────────────────── */
+// Restore section from URL hash on load. Only here, once the whole script has run:
+// earlier, a section whose state is declared further down (the calendar's) failed on reload.
+(function(){
+  const h=(location.hash||'').replace('#','');
+  const feedSubs=['feed-weekly','feed-economic','feed-technical'];
+  if(feedSubs.includes(h)){
+    navToFeed(h.replace('feed-',''));return;
+  }
+  const valid=Object.keys(NAV_GROUP).concat(['feed','calendar']);
+  if(h==='feed'){navToFeed('weekly');return;}
+  navTo(valid.includes(h)?h:'feed');
+})();
 checkApi();setInterval(checkApi,30000);
 loadScanner();
 wlRender();
