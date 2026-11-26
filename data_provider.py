@@ -17,6 +17,19 @@ USE_FMP = os.getenv("USE_FMP", "false").lower() == "true"
 if USE_FMP:
     import fmp as _fmp
 
+# yfinance's .info sends a third Yahoo request per ticker (fundamentals-timeseries)
+# only to add "trailingPegRatio". Nothing in the app reads it: PEG comes from
+# "pegRatio", which the first request already returns. On a 4000-ticker scan that
+# was ~4000 wasted requests, so skip it for every yf.Ticker(...).info in this
+# process (backend.py included). The method is private: if a yfinance update
+# renames or moves it, the guard skips the patch and .info goes back to 3 requests.
+try:
+    from yfinance.scrapers.quote import Quote as _YfQuote
+    if hasattr(_YfQuote, "_fetch_complementary"):
+        _YfQuote._fetch_complementary = lambda self: None
+except ImportError:
+    pass
+
 # yfinance has no built-in request timeout — a single stalled socket can hang a
 # scan indefinitely. Every yfinance call in this module goes through a worker pool
 # with a hard per-call timeout so one bad ticker degrades gracefully instead of
