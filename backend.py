@@ -65,6 +65,11 @@ MIN_MARKET_CAP    = 20_000_000_000
 MEGA_CAP          = 200_000_000_000
 MIN_REV_GROWTH    = 0.05
 SUPER_GROWTH      = 0.50
+# A Growth Radar scan in which more than this share of Yahoo calls failed
+# (timeouts, errors) is incomplete, since those stocks drop out silently, so it is
+# not saved. Comparing the stock count with the previous scan instead would keep
+# rejecting a real drop day after day.
+SCAN_MAX_FAILED_SHARE = 0.05
 
 # Gross-margin scoring is sector-aware: default curve is calibrated for tech-like
 # margins (25–65%), which structurally locks out low-margin sectors. Sectors listed
@@ -2029,7 +2034,12 @@ def _run_scan(scan_date_str: str | None = None):
     _cache["scanning"]   = True
     _cache["scan_error"] = None
     try:
-        _run_scan_inner(scan_date_str)
+        with dp.patient_yahoo() as yahoo:
+            _run_scan_inner(scan_date_str, yahoo)
+    except dp.YahooBlocked as e:
+        # Raised before anything is written, so the previous results stay as they were.
+        print(f"[SCAN] STOPPED: {e}. Previous results kept.")
+        _cache["scan_error"] = f"Scan stopped: {e}. Previous results kept."
     except Exception as e:
         print(f"[SCAN] FATAL: {e}")
         _cache["scan_error"] = f"Scan failed: {e}"
@@ -2037,7 +2047,9 @@ def _run_scan(scan_date_str: str | None = None):
         _cache["scanning"] = False
 
 
-def _run_scan_inner(scan_date_str: str | None = None):
+def _run_scan_inner(scan_date_str: str | None, yahoo: dict):
+    """yahoo: the call counters from dp.patient_yahoo(), read at the end to decide
+    whether the result is complete enough to save."""
     scan_date = None
     if scan_date_str:
         try:
@@ -2267,6 +2279,17 @@ def _run_scan_inner(scan_date_str: str | None = None):
             # (e.g. a mega-cap like ORCL vanishing for no visible reason) diagnosable.
             print(f"[SCAN] {ticker} skipped: {type(e).__name__}: {e}")
             continue
+
+    # ── Completeness check: an empty or holed result must not replace good data ──
+    failed_share = yahoo["failed"] / max(yahoo["calls"], 1)
+    print(f"[SCAN] Yahoo: {yahoo['calls']} calls, {yahoo['failed']} failed "
+          f"({failed_share:.1%}, timeouts/errors), {yahoo['rate_limit_waits']} rate-limit waits")
+    if not stocks or failed_share > SCAN_MAX_FAILED_SHARE:
+        why = ("no stocks found" if not stocks
+               else f"{failed_share:.0%} of Yahoo calls failed (limit {SCAN_MAX_FAILED_SHARE:.0%})")
+        print(f"[SCAN] NOT SAVED: {why}. Previous results kept.")
+        _cache["scan_error"] = f"Scan not saved: {why}. Previous results kept."
+        return
 
     stocks.sort(key=lambda x: x["ogm"], reverse=True)
     if scan_date is None:

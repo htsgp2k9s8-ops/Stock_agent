@@ -7,10 +7,16 @@ Po FMP migraciji: nastavi USE_FMP=true v .env → vsi klici gredo na fmp.py
 
 backend.py ne kliče yfinance/yahooquery neposredno.
 """
-import os, time
+import os, time, threading
 import concurrent.futures
+from contextlib import contextmanager
 import pandas as pd
 import yfinance as yf
+
+try:
+    from yfinance.exceptions import YFRateLimitError as _YFRateLimitError
+except ImportError:          # moved in some future yfinance: the message check below still works
+    _YFRateLimitError = ()
 
 USE_FMP = os.getenv("USE_FMP", "false").lower() == "true"
 
@@ -36,12 +42,74 @@ except ImportError:
 # freezing the whole process.
 _yf_pool = concurrent.futures.ThreadPoolExecutor(max_workers=8, thread_name_prefix="yf")
 
+# ── Scans: pace, rate limits, counting ─────────────────────────────────────────
+# On 2026-11-27 the Hetzner server ran Phase 1 at ~11 Yahoo calls/s (12 minutes)
+# and Yahoo blocked it ("Too Many Requests"); every later call failed silently
+# and the scan saved 0 stocks. The PC, a few times slower, was blocked now and
+# then, which dropped stocks without a trace.
+SCAN_MIN_INTERVAL = 0.8              # s between Yahoo calls in a scan: a full scan ≈ 1 h
+RATE_LIMIT_WAITS  = (60, 120, 240)   # s to wait before each retry of a rate-limited call
+
+_scan_state = threading.local()
+
+
+class YahooBlocked(BaseException):
+    """Yahoo kept answering "Too Many Requests" after every wait in RATE_LIMIT_WAITS.
+    A BaseException on purpose (like asyncio.CancelledError): the scan loops catch
+    Exception per ticker, and this has to stop the whole scan, not be swallowed as
+    one more skipped ticker."""
+
+
+@contextmanager
+def patient_yahoo():
+    """For the long background scans. Inside this block (same thread), _yf_call
+    keeps SCAN_MIN_INTERVAL between calls, waits out a rate limit and retries the
+    same call, raises YahooBlocked if it doesn't lift, and counts calls into the
+    yielded dict: {"calls", "failed", "rate_limit_waits"}. Web requests run outside
+    the block and still fail fast with their default."""
+    stats = {"calls": 0, "failed": 0, "rate_limit_waits": 0, "_last": 0.0}
+    _scan_state.stats = stats
+    try:
+        yield stats
+    finally:
+        _scan_state.stats = None
+
+
+def _is_rate_limit(e: Exception) -> bool:
+    return isinstance(e, _YFRateLimitError) or "Too Many Requests" in str(e)
+
 
 def _yf_call(fn, timeout=10, default=None):
-    try:
-        return _yf_pool.submit(fn).result(timeout=timeout)
-    except Exception:
-        return default
+    """Run a yfinance call with a hard timeout; on any failure return `default`.
+    Inside patient_yahoo() also pace, retry on rate limit and count (see there)."""
+    stats = getattr(_scan_state, "stats", None)
+    if stats is None:
+        try:
+            return _yf_pool.submit(fn).result(timeout=timeout)
+        except Exception:
+            return default
+
+    stats["calls"] += 1
+    waits = list(RATE_LIMIT_WAITS)
+    while True:
+        gap = SCAN_MIN_INTERVAL - (time.monotonic() - stats["_last"])
+        if gap > 0:
+            time.sleep(gap)
+        stats["_last"] = time.monotonic()
+        try:
+            return _yf_pool.submit(fn).result(timeout=timeout)
+        except Exception as e:
+            if not _is_rate_limit(e):
+                stats["failed"] += 1
+                return default
+            if not waits:
+                raise YahooBlocked(
+                    f"Yahoo still rate-limiting after {sum(RATE_LIMIT_WAITS) // 60} min of waiting"
+                ) from e
+            wait = waits.pop(0)
+            stats["rate_limit_waits"] += 1
+            print(f"[DP] Yahoo rate limit: waiting {wait} s, then retrying")
+            time.sleep(wait)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
