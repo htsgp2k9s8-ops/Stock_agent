@@ -44,6 +44,7 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 import data_provider as dp
+import volatility as vol
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -406,6 +407,18 @@ def _next_run_time() -> datetime:
         t += timedelta(days=1)   # wall-clock arithmetic: stays 16:30 ET across a DST switch
     return t
 
+def _auto_scan_and_record():
+    """The daily job: the growth scan, then the volatility recording (volatility.py)
+    on the same thread, so the two never hit Yahoo at the same time. Recording
+    is skipped when Yahoo stopped the scan: another ~3000 calls would only dig
+    the block deeper."""
+    _run_scan(None)
+    if (_cache.get("scan_error") or "").startswith("Scan stopped"):
+        print("[VOL] Skipped: Yahoo stopped the growth scan")
+        return
+    vol.record_day(MIN_MARKET_CAP)
+
+
 def _scheduler_loop():
     """Background thread: checks every 60 s whether it is time to run the daily scan."""
     print(f"[SCHEDULER] Started — target {SCAN_HOUR:02d}:{SCAN_MINUTE:02d} ET (America/New_York) daily")
@@ -421,7 +434,7 @@ def _scheduler_loop():
                 ts = now.strftime("%Y-%m-%d %H:%M ET")
                 print(f"[SCHEDULER] Auto-scan firing at {ts}")
                 _scheduler["last_auto"] = now.isoformat(timespec="seconds")
-                threading.Thread(target=_run_scan, args=(None,), daemon=True, name="auto-scan").start()
+                threading.Thread(target=_auto_scan_and_record, daemon=True, name="auto-scan").start()
 
         except Exception as e:
             print(f"[SCHEDULER] Exception (continuing): {e}")
@@ -1694,6 +1707,12 @@ def scan_status():
         "scan_total":  _cache.get("scan_total", 0),
         "scan_phase":  _cache.get("scan_phase", 2),
     }
+
+
+@app.get("/api/vol/status")
+def vol_status():
+    """Daily volatility recording: days and rows recorded so far, and the latest run."""
+    return vol.status()
 
 
 @app.get("/api/scan/schedule")

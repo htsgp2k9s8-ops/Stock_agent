@@ -82,3 +82,10 @@ mcap_cache.json
 sec_cik_cache.json
 ticker_universe.json
 ticker_universe.json.tmp
+
+# Daily volatility history (volatility.py) — Yahoo can't rebuild it, never overwrite on deploy
+vol_history.db
+vol_history.db-wal
+vol_history.db-shm
+vol_history_kopija.db
+vol_history_kopija.db.tmp

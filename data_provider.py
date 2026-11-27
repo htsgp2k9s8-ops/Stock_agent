@@ -576,6 +576,31 @@ def get_history_weekly_batch(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# OPCIJE
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def get_option_chains(ticker: str, choose) -> dict[str, tuple[pd.DataFrame, pd.DataFrame]]:
+    """{expiry "YYYY-MM-DD": (calls, puts)} for the expiries choose(all_expiries)
+    returns. One request for the expiry list, then one per chosen expiry: the
+    same yf.Ticker is reused, which keeps yfinance from fetching the list again
+    for every chain. Columns: strike, bid, ask, lastPrice, volume, openInterest,
+    impliedVolatility (Yahoo's), lastTradeDate… An expiry whose request fails is
+    left out; {} when the stock has no listed options.
+
+    Stays on Yahoo even with USE_FMP=true: fmp.py has no options."""
+    tk = yf.Ticker(ticker.upper())
+    expiries = _yf_call(lambda: tk.options, timeout=15, default=None)
+    if not expiries:
+        return {}
+    out = {}
+    for e in choose(list(expiries)):
+        ch = _yf_call(lambda e=e: tk.option_chain(e), timeout=20, default=None)
+        if ch is not None and ch.calls is not None and ch.puts is not None:
+            out[e] = (ch.calls, ch.puts)
+    return out
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # LIVE CENE
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -713,16 +738,25 @@ _SCREENER_FLOOR_DIVISOR = 10
 # companies with their home listing abroad. Checked 2026-11-27 against the 166
 # stocks ever on the radar and 89 well-known ADRs; only these two were missing.
 _SCREENER_GAPS = ("WDS", "ICL")                              # Woodside, ICL Group
+# Quote fields kept per stock. The screener's answer (and .info, for the gaps)
+# carries the next earnings date at no extra cost; volatility.py needs it.
+_UNIVERSE_FIELDS = ("marketCap", "earningsTimestamp", "isEarningsDateEstimate")
 _universe_lock = threading.Lock()
 
 
 def get_ticker_universe(min_mcap: float) -> dict[str, int]:
+    """{ticker: market cap} of get_universe_quotes(min_mcap), sorted by ticker."""
+    return {t: q["marketCap"] for t, q in get_universe_quotes(min_mcap).items()}
+
+
+def get_universe_quotes(min_mcap: float) -> dict[str, dict]:
     """US-listed stocks (ADRs included) with a market cap of at least min_mcap,
-    as {ticker: market cap} sorted by ticker, from Yahoo's screener plus the few
-    stocks it doesn't know (_SCREENER_GAPS, looked up with .info). Preferred
-    shares are left out: the screener matches them on their company's market
-    cap; most carry no market cap of their own, and the few that do (WFC-PC,
-    ALL-PH, KEY-PK in Nov 2026) are dropped by their "-P…" symbol.
+    as {ticker: {"marketCap", "earningsTimestamp", "isEarningsDateEstimate"}}
+    sorted by ticker, from Yahoo's screener plus the few stocks it doesn't know
+    (_SCREENER_GAPS, looked up with .info). earningsTimestamp is Unix seconds or
+    None. Preferred shares are left out: the screener matches them on their
+    company's market cap; most carry no market cap of their own, and the few that
+    do (WFC-PC, ALL-PH, KEY-PK in Nov 2026) are dropped by their "-P…" symbol.
 
     When the screener fails, or returns less than half of the last good list for
     this floor, the saved list is returned instead (and logged). Its market caps
@@ -734,9 +768,15 @@ def get_ticker_universe(min_mcap: float) -> dict[str, int]:
     key   = str(int(min_mcap))
     label = f"${min_mcap / 1e9:g}B"
     saved = _load_saved_universes().get(key, {})
-    saved_tickers = saved.get("tickers", {})
+    saved_quotes = {t: q if isinstance(q, dict) else {"marketCap": q}   # lists saved before
+                    for t, q in saved.get("tickers", {}).items()}       # earnings dates were kept
 
-    fresh: dict[str, int] = {}
+    def _keep(q: dict) -> dict:
+        out = {f: q.get(f) for f in _UNIVERSE_FIELDS}
+        out["marketCap"] = int(out["marketCap"])
+        return out
+
+    fresh: dict[str, dict] = {}
     offset, failed = 0, False
     for _ in range(_SCREENER_MAX_PAGES):
         page = _yf_call(lambda o=offset: yf.screen(query, offset=o, size=_SCREENER_PAGE,
@@ -749,31 +789,31 @@ def get_ticker_universe(min_mcap: float) -> dict[str, int]:
         for q in quotes:
             sym, mc = q.get("symbol"), q.get("marketCap")
             if sym and mc and mc >= min_mcap and not _PREFERRED_SYMBOL.search(sym):
-                fresh[sym] = int(mc)
+                fresh[sym] = _keep(q)
         offset += len(quotes)
         if not quotes or offset >= (page.get("total") or 0):
             break
 
-    if not failed and fresh and len(fresh) >= len(saved_tickers) / 2:
+    if not failed and fresh and len(fresh) >= len(saved_quotes) / 2:
         for tk in _SCREENER_GAPS:
             if tk not in fresh:
                 info = _yf_call(lambda tk=tk: yf.Ticker(tk).info, default=None) or {}
                 mc = info.get("marketCap")
                 if mc and mc >= min_mcap:
-                    fresh[tk] = int(mc)
+                    fresh[tk] = _keep(info)
         fresh = dict(sorted(fresh.items()))
         print(f"[DP] Ticker universe >= {label}: {len(fresh)} stocks from Yahoo's screener")
         _save_universe(key, fresh)
         return fresh
 
     why = (f"the request at offset {offset} failed" if failed
-           else f"it returned {len(fresh)} stocks, under half of the saved {len(saved_tickers)}")
-    if saved_tickers:
+           else f"it returned {len(fresh)} stocks, under half of the saved {len(saved_quotes)}")
+    if saved_quotes:
         print(f"[DP] Yahoo's screener unusable ({why}); using the list saved "
-              f"{saved.get('built_at', '?')} ({len(saved_tickers)} stocks >= {label})")
+              f"{saved.get('built_at', '?')} ({len(saved_quotes)} stocks >= {label})")
     else:
         print(f"[DP] Yahoo's screener unusable ({why}) and no saved list >= {label}")
-    return saved_tickers
+    return saved_quotes
 
 
 def _load_saved_universes() -> dict:
@@ -784,7 +824,7 @@ def _load_saved_universes() -> dict:
         return {}
 
 
-def _save_universe(key: str, tickers: dict[str, int]) -> None:
+def _save_universe(key: str, tickers: dict[str, dict]) -> None:
     """Store one floor's list in UNIVERSE_FILE, keeping the other floors' lists.
     Scanners can run at the same time, hence the lock; the temp file + replace
     means a crash mid-write can't leave a half-written fallback behind."""
