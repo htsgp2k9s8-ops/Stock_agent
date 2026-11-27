@@ -35,6 +35,7 @@ ET        = ZoneInfo("America/New_York")
 
 TRADING_DAYS     = 252
 MAX_REL_SPREAD   = 0.25   # quotes whose bid/ask spread is over 25 % of the mid are not priced
+ATM_BAND         = 0.10   # at-the-money figures come from strikes within 10 % of the forward
 MIN_DTE_NEAR     = 7      # an expiry closer than this is too noisy to anchor IV30
 EARNINGS_HORIZON = 45     # days ahead within which an earnings move is priced
 SKEW_DELTA       = 0.25
@@ -209,17 +210,39 @@ def _interp_at(x: float, x1: float, y1: float, x2: float, y2: float) -> float:
 
 def chain_metrics(calls: pd.DataFrame, puts: pd.DataFrame, spot: float, T: float, r: float) -> dict | None:
     """For one expiry: forward, ATM IV (ours and Yahoo's), ATM straddle and the
-    25-delta skew. None when no strike has both a usable call and put."""
+    25-delta skew. None when not a single quote is usable."""
     c, p = _usable_quotes(calls), _usable_quotes(puts)
     both = c.index.intersection(p.index)
-    if len(both) == 0:
+    if c.empty and p.empty:
         return None
 
-    diff = c.loc[both, "mid"] - p.loc[both, "mid"]
-    k0 = float(diff.abs().idxmin())
-    F = k0 + math.exp(r * T) * float(diff[k0])
-    if not (0.8 * spot < F < 1.25 * spot):          # a stale quote at k0: fall back to spot
-        F = spot * math.exp(r * T)
+    # Forward from put-call parity, only at strikes within 5 % of the price: far
+    # from the money one side is tiny and the other mostly intrinsic, and a stale
+    # quote there once put the forward 4 % off (SONY, TPR on 2026-11-27: IV 130 %
+    # instead of 30–50 %). It must also fit carry: rate minus at most ~10 %/year
+    # of dividends, plus 3 % for a dividend paid inside a short window.
+    F = spot * math.exp(r * T)
+    near = [k for k in both if abs(k / spot - 1) <= 0.05]
+    if near:
+        diff = c.loc[near, "mid"] - p.loc[near, "mid"]
+        k0 = float(diff.abs().idxmin())
+        parity = k0 + math.exp(r * T) * float(diff[k0])
+        if parity > 0 and abs(math.log(parity / spot) - r * T) <= 0.03 + 0.10 * T:
+            F = parity
+
+    # Drop strikes whose call and put disagree with that forward: adjusted
+    # contracts after a spin-off or special dividend share the expiry with the
+    # standard ones but deliver more (SONY's Jan-2027 chain after the Sony
+    # Financial spin-off: strikes 26–29 at ~5 $ over the standard 25/27.5/30,
+    # which made the ATM IV 131 %). Checked within ATM_BAND × 1.5 of the forward;
+    # further out an American put's early-exercise value would trip the check.
+    grow = math.exp(r * T)
+    bad = [k for k in both if abs(k / F - 1) <= 1.5 * ATM_BAND and
+           abs(k + grow * (c.at[k, "mid"] - p.at[k, "mid"]) - F)
+           > 0.01 * F + grow * (c.at[k, "ask"] - c.at[k, "bid"] + p.at[k, "ask"] - p.at[k, "bid"]) / 2]
+    if bad:
+        c, p = c.drop(index=bad), p.drop(index=bad)
+        both = c.index.intersection(p.index)
 
     def iv(k: float, call: bool) -> float | None:
         q = c if call else p
@@ -229,10 +252,12 @@ def chain_metrics(calls: pd.DataFrame, puts: pd.DataFrame, spot: float, T: float
         vals = [v for v in vals if v is not None and not pd.isna(v) and v > 0]
         return sum(vals) / len(vals) if vals else None
 
-    def at_forward(value_at) -> float | None:
+    def at_forward(value_at, pool) -> float | None:
         """value_at(strike) interpolated linearly to F between the nearest strikes
-        around it that have a value (looking up to 3 strikes out on each side)."""
-        strikes = sorted(set(c.index) | set(p.index))
+        of pool around it that have a value: up to 3 strikes out on each side, and
+        none further than ATM_BAND from F (an illiquid chain gets no ATM figure
+        rather than one bridged from far-off strikes: L, EQNR on 2026-11-27)."""
+        strikes = sorted(k for k in pool if abs(k / F - 1) <= ATM_BAND)
         below = [k for k in reversed(strikes) if k <= F][:3]
         above = [k for k in strikes if k >= F][:3]
         lo = next(((k, v) for k in below if (v := value_at(k)) is not None), None)
@@ -241,9 +266,27 @@ def chain_metrics(calls: pd.DataFrame, puts: pd.DataFrame, spot: float, T: float
             return None
         return _interp_at(F, lo[0], lo[1], hi[0], hi[1])
 
-    atm_iv = at_forward(lambda k: mean([iv(k, True), iv(k, False)]))
-    atm_iv_yahoo = at_forward(lambda k: mean([c["impliedVolatility"].get(k), p["impliedVolatility"].get(k)]))
-    straddle = at_forward(lambda k: float(c.at[k, "mid"] + p.at[k, "mid"]) if k in both else None)
+    def atm(value_at) -> float | None:
+        """Prefer strikes whose call and put both passed the parity check. A
+        one-sided quote can't be checked (SONY's adjusted 28 call had no usable
+        put), so those only count when no checked strike brackets F, and only
+        within 2× of the nearest checked strike's value when there is one."""
+        got = at_forward(value_at, both)
+        if got is not None:
+            return got
+        checked = sorted((abs(k - F), v) for k in both
+                         if abs(k / F - 1) <= ATM_BAND and (v := value_at(k)) is not None)
+        ref = checked[0][1] if checked else None
+
+        def plausible(k):
+            v = value_at(k)
+            return v if v is None or ref is None or 0.5 * ref <= v <= 2 * ref else None
+
+        return at_forward(plausible, set(c.index) | set(p.index))
+
+    atm_iv = atm(lambda k: mean([iv(k, True), iv(k, False)]))
+    atm_iv_yahoo = atm(lambda k: mean([c["impliedVolatility"].get(k), p["impliedVolatility"].get(k)]))
+    straddle = at_forward(lambda k: float(c.at[k, "mid"] + p.at[k, "mid"]), both)
 
     def iv_at_delta(call: bool) -> float | None:
         """IV where |delta| = SKEW_DELTA on the out-of-the-money side, walking out from F."""
