@@ -65,6 +65,13 @@ Single_stock_sreen.py
 xetra_delnice.csv
 moje_globalne_delnice_50.csv
 
+# Data the app writes itself. The live copy is on the server (/srv/ogm/app);
+# keeping it out of git means a git pull there can never overwrite it.
+ogm_virtual_portfolio.json
+ogm_posts.json
+growth_radar_history.json
+ogm_bottom_model.json
+
 # Scan cache — regenerated daily, must not overwrite fresh data on deploy
 ogm_cache.json
 sell_cache.json
