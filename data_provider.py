@@ -7,9 +7,10 @@ Po FMP migraciji: nastavi USE_FMP=true v .env → vsi klici gredo na fmp.py
 
 backend.py ne kliče yfinance/yahooquery neposredno.
 """
-import os, time, threading
+import os, re, json, time, threading
 import concurrent.futures
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import pandas as pd
 import yfinance as yf
 
@@ -197,7 +198,7 @@ def _yf_scanner_fundamentals(tickers, min_mcap, min_rev_growth, progress_cb):
 
 
 def get_dividend_fundamentals(tickers, min_yield, max_yield, min_mcap, progress_cb=None):
-    """Phase 1 za Dividend Capture: filtrira CSV univerzum po dividend yield
+    """Phase 1 za Dividend Capture: filtrira univerzum po dividend yield
     razponu + mcap floor. Isti zanesljivostni vzorec kot _yf_scanner_fundamentals
     (per-call timeout prek _yf_call, brez batch/yahooquery odvisnosti).
     Izloči prednostne delnice/obveznice (ticker vsebuje '-') in ne-EQUITY
@@ -689,25 +690,112 @@ def get_ticker_calendar(ticker: str) -> dict:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# TICKER UNIVERSE (za scanner)
+# TICKER UNIVERSE (za scannerje)
 # ═══════════════════════════════════════════════════════════════════════════════
+# The scanners used to read moje_globalne_delnice.csv. On 2026-11-27 it had no
+# tickers starting with F and a tenth of the G's, 145 of its tickers were no
+# longer listed, and it missed 65 of the ~600 US stocks above $20B (new IPOs
+# among them). Yahoo's screener returns today's list, market caps included, in
+# one request per 250 stocks, so every scan asks it afresh.
+UNIVERSE_FILE       = "ticker_universe.json"   # last good list per floor: the fallback
+_SCREENER_EXCHANGES = ("NMS", "NGM", "NCM", "NYQ", "ASE")   # Nasdaq GS/GM/CM, NYSE, NYSE American
+_SCREENER_PAGE      = 250                                    # Yahoo's maximum page size
+_SCREENER_MAX_PAGES = 40                                     # 10,000 stocks: a runaway-loop guard
+_PREFERRED_SYMBOL   = re.compile(r"-P[A-Z]*$")               # WFC-PC, KEY-PK; not BRK-B or MKC-V
+# The screener filters on its own market cap, which for some companies with
+# several share classes counts one class only: asked for ≥ $20B it left out TKO
+# ($37B), CHTR, JBS, SYM, VNOM and BEP, and for ≥ $50B IBKR ($133B). So ask it
+# for a floor this many times lower and keep the stocks whose quoted market cap
+# (the same figure .info gives) reaches the real floor. On 2026-11-27, 4× was
+# enough for $20B and 10× for $5B.
+_SCREENER_FLOOR_DIVISOR = 10
+# US-listed stocks the screener does not return at all, at any floor: foreign
+# companies with their home listing abroad. Checked 2026-11-27 against the 166
+# stocks ever on the radar and 89 well-known ADRs; only these two were missing.
+_SCREENER_GAPS = ("WDS", "ICL")                              # Woodside, ICL Group
+_universe_lock = threading.Lock()
 
-def load_ticker_universe(csv_file: str) -> list[str]:
-    """
-    Naloži seznam tickerjev za skeniranje.
-    yfinance način: bere iz CSV datoteke.
-    FMP način: FMP screener (csv_file se ignorira).
-    """
-    if USE_FMP:
-        # FMP: screener znotraj get_scanner_fundamentals, tukaj vrnemo prazen seznam
-        return []
-    import os
-    if not os.path.exists(csv_file):
-        print(f"[DP] CSV not found: {csv_file}")
-        return []
+
+def get_ticker_universe(min_mcap: float) -> dict[str, int]:
+    """US-listed stocks (ADRs included) with a market cap of at least min_mcap,
+    as {ticker: market cap} sorted by ticker, from Yahoo's screener plus the few
+    stocks it doesn't know (_SCREENER_GAPS, looked up with .info). Preferred
+    shares are left out: the screener matches them on their company's market
+    cap; most carry no market cap of their own, and the few that do (WFC-PC,
+    ALL-PH, KEY-PK in Nov 2026) are dropped by their "-P…" symbol.
+
+    When the screener fails, or returns less than half of the last good list for
+    this floor, the saved list is returned instead (and logged). Its market caps
+    may be out of date, which is harmless: every scanner checks the market cap
+    again in its Phase 1. {} only when neither source has anything."""
+    from yfinance import EquityQuery as Q
+    query = Q("and", [Q("is-in", ["exchange", *_SCREENER_EXCHANGES]),
+                      Q("gte", ["intradaymarketcap", min_mcap / _SCREENER_FLOOR_DIVISOR])])
+    key   = str(int(min_mcap))
+    label = f"${min_mcap / 1e9:g}B"
+    saved = _load_saved_universes().get(key, {})
+    saved_tickers = saved.get("tickers", {})
+
+    fresh: dict[str, int] = {}
+    offset, failed = 0, False
+    for _ in range(_SCREENER_MAX_PAGES):
+        page = _yf_call(lambda o=offset: yf.screen(query, offset=o, size=_SCREENER_PAGE,
+                                                    sortField="ticker", sortAsc=True),
+                        timeout=20, default=None)
+        if page is None:
+            failed = True
+            break
+        quotes = page.get("quotes") or []
+        for q in quotes:
+            sym, mc = q.get("symbol"), q.get("marketCap")
+            if sym and mc and mc >= min_mcap and not _PREFERRED_SYMBOL.search(sym):
+                fresh[sym] = int(mc)
+        offset += len(quotes)
+        if not quotes or offset >= (page.get("total") or 0):
+            break
+
+    if not failed and fresh and len(fresh) >= len(saved_tickers) / 2:
+        for tk in _SCREENER_GAPS:
+            if tk not in fresh:
+                info = _yf_call(lambda tk=tk: yf.Ticker(tk).info, default=None) or {}
+                mc = info.get("marketCap")
+                if mc and mc >= min_mcap:
+                    fresh[tk] = int(mc)
+        fresh = dict(sorted(fresh.items()))
+        print(f"[DP] Ticker universe >= {label}: {len(fresh)} stocks from Yahoo's screener")
+        _save_universe(key, fresh)
+        return fresh
+
+    why = (f"the request at offset {offset} failed" if failed
+           else f"it returned {len(fresh)} stocks, under half of the saved {len(saved_tickers)}")
+    if saved_tickers:
+        print(f"[DP] Yahoo's screener unusable ({why}); using the list saved "
+              f"{saved.get('built_at', '?')} ({len(saved_tickers)} stocks >= {label})")
+    else:
+        print(f"[DP] Yahoo's screener unusable ({why}) and no saved list >= {label}")
+    return saved_tickers
+
+
+def _load_saved_universes() -> dict:
     try:
-        return (pd.read_csv(csv_file)["Ticker"]
-                .dropna().astype(str).str.strip().tolist())
-    except Exception as e:
-        print(f"[DP] load_ticker_universe: {e}")
-        return []
+        with open(UNIVERSE_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_universe(key: str, tickers: dict[str, int]) -> None:
+    """Store one floor's list in UNIVERSE_FILE, keeping the other floors' lists.
+    Scanners can run at the same time, hence the lock; the temp file + replace
+    means a crash mid-write can't leave a half-written fallback behind."""
+    with _universe_lock:
+        data = _load_saved_universes()
+        data[key] = {"built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                     "tickers": tickers}
+        tmp = UNIVERSE_FILE + ".tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(tmp, UNIVERSE_FILE)
+        except OSError as e:
+            print(f"[DP] Could not save {UNIVERSE_FILE}: {e}")

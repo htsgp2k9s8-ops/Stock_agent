@@ -80,3 +80,5 @@ dividend_cache.json
 dip_cache.json
 mcap_cache.json
 sec_cik_cache.json
+ticker_universe.json
+ticker_universe.json.tmp

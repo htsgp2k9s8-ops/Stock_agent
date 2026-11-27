@@ -60,8 +60,7 @@ app.add_middleware(
 )
 
 # ─── Constants (must match A18) ───────────────────────────────────────────────
-CSV_FILE          = "moje_globalne_delnice.csv"
-MIN_MARKET_CAP    = 20_000_000_000
+MIN_MARKET_CAP    = 20_000_000_000   # also the floor of the ticker list asked from Yahoo's screener
 MEGA_CAP          = 200_000_000_000
 MIN_REV_GROWTH    = 0.05
 SUPER_GROWTH      = 0.50
@@ -1479,6 +1478,9 @@ def _load_mcap_cache() -> bool:
         return False
     try:
         d = json.loads(p.read_text(encoding="utf-8"))
+        if d.get("source") != "screener":
+            print("[MCAP] Cache built from the old CSV list — will rebuild")
+            return False
         age = time.time() - d.get("built_at", 0)
         if age > MCAP_CACHE_MAX_AGE:
             print(f"[MCAP] Cache stale ({age/3600:.0f}h) — will rebuild")
@@ -1497,37 +1499,19 @@ def _build_mcap_cache_bg():
     if _mcap_building:
         return
     _mcap_building = True
-    print("[MCAP] Building market cap cache from CSV universe…")
+    print("[MCAP] Building market cap cache from Yahoo's screener…")
     try:
-        from yahooquery import Ticker as YQTicker
-        all_tickers = dp.load_ticker_universe(CSV_FILE)
-        if not all_tickers:
-            print("[MCAP] No tickers in CSV")
+        mcaps = dp.get_ticker_universe(CALENDAR_MIN_MCAP)
+        if not mcaps:
+            print("[MCAP] No tickers: the screener failed and no list is saved yet")
             return
-        mcaps: dict = {}
-        BATCH = 200
-        total_batches = (len(all_tickers) + BATCH - 1) // BATCH
-        for bi, i in enumerate(range(0, len(all_tickers), BATCH), 1):
-            batch = all_tickers[i:i + BATCH]
-            try:
-                yq = YQTicker(batch, asynchronous=True)
-                sd = yq.summary_detail
-                for tk in batch:
-                    v = sd.get(tk, {})
-                    mc = v.get("marketCap") if isinstance(v, dict) else None
-                    if mc and isinstance(mc, (int, float)) and mc > 0:
-                        mcaps[tk] = int(mc)
-            except Exception as e:
-                print(f"[MCAP] Batch {bi}/{total_batches} error: {e}")
-            if bi % 5 == 0:
-                print(f"[MCAP] Progress: {bi}/{total_batches} batches done")
         _mcap_cache_data = mcaps
-        big = sum(1 for v in mcaps.values() if v >= CALENDAR_MIN_MCAP)
         Path(MCAP_CACHE_FILE).write_text(
-            json.dumps({"built_at": time.time(), "mcaps": mcaps}, ensure_ascii=False),
+            json.dumps({"built_at": time.time(), "source": "screener", "mcaps": mcaps},
+                       ensure_ascii=False),
             encoding="utf-8",
         )
-        print(f"[MCAP] Done: {len(mcaps)} tickers fetched, {big} with mcap>$50B")
+        print(f"[MCAP] Done: {len(mcaps)} tickers with mcap ≥ ${CALENDAR_MIN_MCAP/1e9:.0f}B")
     except Exception as e:
         print(f"[MCAP] Build error: {e}")
     finally:
@@ -1535,7 +1519,8 @@ def _build_mcap_cache_bg():
 
 
 def _get_calendar_tickers() -> list[str]:
-    """CSV tickers with mcap > $50B; falls back to hardcoded list if cache empty."""
+    """US stocks with mcap ≥ $50B (Yahoo's screener, via the mcap cache); falls
+    back to the hardcoded list if the cache is empty."""
     if not _mcap_cache_data:
         return _CALENDAR_TICKERS
     result = [tk for tk, mc in _mcap_cache_data.items() if mc >= CALENDAR_MIN_MCAP]
@@ -1679,11 +1664,11 @@ async def refresh_calendar(background_tasks: BackgroundTasks):
 
 @app.post("/api/calendar/rebuild-mcap")
 async def rebuild_mcap_cache(background_tasks: BackgroundTasks):
-    """Force rebuild of mcap cache (refetches market caps for all CSV tickers)."""
+    """Force rebuild of mcap cache (asks Yahoo's screener for stocks ≥ $50B again)."""
     if _mcap_building:
         raise HTTPException(409, "Mcap build že teče")
     background_tasks.add_task(_build_mcap_cache_bg)
-    return {"status": "started", "csv_tickers": len(dp.load_ticker_universe(CSV_FILE))}
+    return {"status": "started"}
 
 
 @app.get("/api/calendar/mcap-status")
@@ -2061,10 +2046,10 @@ def _run_scan_inner(scan_date_str: str | None, yahoo: dict):
 
     print(f"\n[SCAN] Starting {'historical ' + str(scan_date) if scan_date else 'live'} scan...")
 
-    tickers = dp.load_ticker_universe(CSV_FILE)
+    tickers = list(dp.get_ticker_universe(MIN_MARKET_CAP))
     if not tickers:
         _cache["scanning"]   = False
-        _cache["scan_error"] = f"CSV not found or empty: {CSV_FILE}"
+        _cache["scan_error"] = "No ticker list: Yahoo's screener failed and no list is saved yet"
         return
 
     leto       = scan_date.year if scan_date else datetime.now().year
@@ -2952,14 +2937,13 @@ def scan_sell(req: SellScanRequest, background_tasks: BackgroundTasks):
 
 @app.post("/api/sell/scan/market")
 def scan_sell_market(background_tasks: BackgroundTasks):
-    """Scan all CSV tickers for sell risk — returns those with score >= 70."""
+    """Scan the Growth Radar's universe (US stocks ≥ $20B) for sell risk —
+    returns those with score >= 70."""
     if _sell_cache["scanning"]:
         return {"message": "Sell scan already running"}
-    if not os.path.exists(CSV_FILE):
-        raise HTTPException(404, f"CSV not found: {CSV_FILE}")
-    tickers = dp.load_ticker_universe(CSV_FILE)
+    tickers = list(dp.get_ticker_universe(MIN_MARKET_CAP))
     if not tickers:
-        raise HTTPException(404, f"CSV not found: {CSV_FILE}")
+        raise HTTPException(503, "No ticker list: Yahoo's screener failed and no list is saved yet")
     _sell_cache["scan_mode"] = "market"
     background_tasks.add_task(_run_sell, tickers, min_score=70)
     return {"message": f"Market sell scan started for {len(tickers)} tickers"}
@@ -3204,12 +3188,12 @@ def _save_div_cache():
 
 
 def _fetch_dividend_universe(progress_cb=None) -> list[dict]:
-    """Phase 1: reuse the same CSV ticker universe as the growth scanner (not
-    the yfinance screener API) — one canonical universe for the whole app,
-    same hardened per-ticker fetch pattern already proven there. Filters to
-    yield in [MIN_DIV_YIELD, MAX_DIV_YIELD]% and mcap >= MIN_DIV_MCAP.
+    """Phase 1: US stocks ≥ MIN_DIV_MCAP from Yahoo's screener (the same source
+    as the other scanners, each with its own floor), then the same hardened
+    per-ticker .info fetch as the growth scanner. Filters to yield in
+    [MIN_DIV_YIELD, MAX_DIV_YIELD]% and mcap >= MIN_DIV_MCAP.
     """
-    tickers = dp.load_ticker_universe(CSV_FILE)
+    tickers = list(dp.get_ticker_universe(MIN_DIV_MCAP))
     return dp.get_dividend_fundamentals(
         tickers, min_yield=MIN_DIV_YIELD, max_yield=MAX_DIV_YIELD,
         min_mcap=MIN_DIV_MCAP, progress_cb=progress_cb,
@@ -3277,7 +3261,7 @@ def _run_dividend_scan():
 
 
 def _run_dividend_scan_inner():
-    print("[DIV] Phase 1 — dividend yield fundamentals from CSV universe…")
+    print("[DIV] Phase 1 — dividend yield fundamentals for stocks from Yahoo's screener…")
 
     def _ph1_progress(done, total):
         _div_cache["done"]  = done
@@ -3565,13 +3549,13 @@ def _run_dip_scan():
 
 
 def _run_dip_scan_inner():
-    print("[DIP] Phase 1 — trend gate from CSV universe…")
+    print("[DIP] Phase 1 — trend gate for stocks from Yahoo's screener…")
 
     def _ph1_progress(done, total):
         _dip_cache["done"]  = done
         _dip_cache["total"] = total
 
-    tickers    = dp.load_ticker_universe(CSV_FILE)
+    tickers    = list(dp.get_ticker_universe(MIN_DIP_MCAP))
     candidates = dp.get_dip_trend_fundamentals(tickers, min_mcap=MIN_DIP_MCAP, progress_cb=_ph1_progress)
     print(f"[DIP] Phase 1 → {len(candidates)} candidates; starting Phase 2 (fresh-dip check)…")
 
