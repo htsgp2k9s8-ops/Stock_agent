@@ -90,6 +90,11 @@ vol_history.db-shm
 vol_history_kopija.db
 vol_history_kopija.db.tmp
 
+# Accounts and sessions (auth.py)
+users.db
+users.db-wal
+users.db-shm
+
 # Overview page (indices.py): member lists and the weekly median P/E build
 index_members.json
 index_members.json.tmp

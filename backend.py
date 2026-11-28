@@ -46,20 +46,17 @@ import yfinance as yf
 import data_provider as dp
 import volatility as vol
 import indices
+import auth
 from fastapi import BackgroundTasks, FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 # ─── App setup ────────────────────────────────────────────────────────────────
 app = FastAPI(title="OGM Scanner API", version="1.0.0")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],   # restrict to your domain in production
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Everything needs an approved login (auth.py). The page and the API share one
+# origin, so there is no CORS: the session cookie must not work from other sites.
+auth.install(app)
 
 # ─── Constants (must match A18) ───────────────────────────────────────────────
 MIN_MARKET_CAP    = 20_000_000_000   # also the floor of the ticker list asked from Yahoo's screener
