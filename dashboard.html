@@ -374,6 +374,8 @@ tbody td{padding:6px 10px;vertical-align:middle}
 .tn-user.open .tn-dd{display:block}
 .tn-pend{display:inline-block;min-width:18px;padding:1px 5px;border-radius:9px;background:var(--red);color:#fff;font-size:10px;font-weight:800;text-align:center;margin-left:5px;line-height:1.4}
 .tn-acct{display:none}
+body.ro .wr{display:none!important}
+body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
 @media (max-width:1300px){.ov-grid{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:1000px){.ov-layout{grid-template-columns:minmax(0,1fr)}.ov-side .market-panel{position:static}}
 @media (max-width:768px){
@@ -503,7 +505,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
 }
 </style>
 </head>
-<body>
+<body class="ro">
 <div id="ui-root">
 
 <nav class="topnav">
@@ -586,12 +588,12 @@ tbody td{padding:6px 10px;vertical-align:middle}
         <span id="sched-badge" style="display:none;margin-left:12px;display:flex;align-items:center;gap:6px">
           <span id="sched-dot" style="width:7px;height:7px;border-radius:50%;background:var(--green);flex-shrink:0;display:inline-block"></span>
           <span id="sched-lbl" style="font-size:10px;color:var(--muted)"></span>
-          <button id="sched-toggle" onclick="toggleSchedule()" class="btn btn-sm" style="padding:2px 8px;font-size:9.5px;margin-left:4px"></button>
+          <button id="sched-toggle" onclick="toggleSchedule()" class="btn btn-sm wr" style="padding:2px 8px;font-size:9.5px;margin-left:4px"></button>
         </span>
       </div>
       <div class="toolbar">
-        <button class="btn" id="btn-scan" onclick="triggerScan()">&#x25B6; Scan Now</button>
-        <input class="inp" type="date" id="scan-date">
+        <button class="btn wr" id="btn-scan" onclick="triggerScan()">&#x25B6; Scan Now</button>
+        <input class="inp wr" type="date" id="scan-date">
         <span id="scan-cnt" style="color:var(--muted);font-size:11px;"></span>
       </div>
       <div id="scan-msg"></div>
@@ -706,12 +708,12 @@ tbody td{padding:6px 10px;vertical-align:middle}
   <div class="sec" id="sec-portfolio">
     <div class="stat-grid" id="port-stats"></div>
     <!-- performance table + buy / sell -->
-    <div class="col2" style="margin-bottom:8px">
+    <div class="col2 trade-col2" style="margin-bottom:8px">
       <div class="card" style="overflow-x:auto;min-width:0">
         <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px">&#x1F4C8; Performance</div>
         <div id="port-perf-table"><div style="color:var(--muted);font-size:12px">Nalagam graf...</div></div>
       </div>
-      <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="wr" style="display:flex;flex-direction:column;gap:8px">
         <div class="card" style="padding:10px 14px">
           <div style="font-weight:700;font-size:12px;margin-bottom:7px">&#x2795; Buy</div>
           <div class="form-row" style="gap:8px">
@@ -782,12 +784,12 @@ tbody td{padding:6px 10px;vertical-align:middle}
     <!-- SUB-TAB: Sell Radar (market + custom scan) -->
     <div class="tab-pane active" id="sell-tp-radar">
       <div class="col2" style="margin-bottom:14px">
-        <div class="card">
+        <div class="card wr">
           <div style="font-weight:700;font-size:12.5px;margin-bottom:9px">Pregled trga</div>
           <button class="btn btn-r" id="btn-sell-market" onclick="triggerSellMarket()">&#x25B6; Scan Market</button>
           <div id="sell-market-progress" style="font-size:10.5px;color:var(--muted);margin-top:7px;min-height:14px"></div>
         </div>
-        <div class="card">
+        <div class="card wr">
           <div style="font-weight:700;font-size:12.5px;margin-bottom:9px">&#x270F; Custom delnice</div>
           <div class="form-row">
             <div class="fcol" style="flex:1"><span class="flbl">Tickers (ločeni z vejico)</span><input class="inp" id="sell-r-tkrs" placeholder="NVDA, TSLA, AAPL" style="width:100%"></div>
@@ -836,7 +838,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
   <!-- ═══ DIVIDEND CAPTURE ══════════════════════════════════════════════════ -->
   <div class="sec" id="sec-dividends">
     <div class="toolbar" style="margin-bottom:14px">
-      <button class="btn" id="btn-div-scan" onclick="triggerDividendScan()">&#x25B6; Scan Now</button>
+      <button class="btn wr" id="btn-div-scan" onclick="triggerDividendScan()">&#x25B6; Scan Now</button>
       <span id="div-txt" style="font-size:11px;color:var(--muted)">No data — click Scan Now</span>
       <span id="div-ts" style="font-size:10.5px;color:var(--muted)"></span>
       <span id="div-cnt" style="color:var(--muted);font-size:11px"></span>
@@ -851,7 +853,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
   <!-- ═══ DIP CAPTURE ═══════════════════════════════════════════════════════ -->
   <div class="sec" id="sec-dips">
     <div class="toolbar" style="margin-bottom:14px">
-      <button class="btn" id="btn-dip-scan" onclick="triggerDipScan()">&#x25B6; Scan Now</button>
+      <button class="btn wr" id="btn-dip-scan" onclick="triggerDipScan()">&#x25B6; Scan Now</button>
       <span id="dip-txt" style="font-size:11px;color:var(--muted)">No data — click Scan Now</span>
       <span id="dip-ts" style="font-size:10.5px;color:var(--muted)"></span>
       <span id="dip-cnt" style="color:var(--muted);font-size:11px"></span>
@@ -926,7 +928,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
       <div class="chart-title" style="margin:4px 2px 8px">Uporabniki</div>
       <div class="tw"><table class="t-rank" id="ac-users"><thead><tr><th>#</th><th>Uporabnik</th><th>Stanje</th><th>Registracija</th><th>Zadnja prijava</th><th>Dejanja</th></tr></thead>
         <tbody id="ac-users-body"></tbody></table></div>
-      <div class="opt-legend">Nov uporabnik se registrira na strani za prijavo in do odobritve ne vidi ničesar. Onemogočen uporabnik je takoj odjavljen.</div>
+      <div class="opt-legend">Nov uporabnik se registrira na strani za prijavo in do odobritve ne vidi ničesar. Odobreni uporabniki lahko le berejo: ne morejo zagnati skena ali spreminjati portfelja, sami si spremenijo samo geslo in svoje zneske za opcije. Onemogočen uporabnik je takoj odjavljen.</div>
     </div>
     <div class="toolbar"><span class="mt" id="ac-who"></span><button class="btn" onclick="logout()">Odjava</button></div>
   </div>
@@ -955,7 +957,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
     <span id="cal-week-label" style="font-size:15px;font-weight:800;color:var(--text)">—</span>
     <button class="cal-nav-btn" onclick="calNav(1)">&#x203A;</button>
     <button class="btn" style="font-size:11px;padding:8px 16px" onclick="calGoToday()">Danes</button>
-    <button class="btn" style="font-size:11px;padding:8px 16px" onclick="calRefresh()">&#x21BA; Refresh</button>
+    <button class="btn wr" style="font-size:11px;padding:8px 16px" onclick="calRefresh()">&#x21BA; Refresh</button>
     <span id="cal-status" style="font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
   </div>
 
@@ -978,7 +980,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
     <!-- SUB-TAB: Nasdaq 100 Scan -->
     <div class="tab-pane active" id="bottom-tp-scan">
       <div class="toolbar" style="margin-bottom:14px">
-        <button class="btn" id="btn-bottom-scan" onclick="triggerBottomScan()">&#x25B6; Nasdaq 100 Scan</button>
+        <button class="btn wr" id="btn-bottom-scan" onclick="triggerBottomScan()">&#x25B6; Nasdaq 100 Scan</button>
         <span id="bottom-scan-progress" style="font-size:10.5px;color:var(--muted)"></span>
       </div>
       <div id="bottom-scan-msg"></div>
@@ -1056,7 +1058,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
               uteži ter Gaussian scale vrednosti, ki maksimizirajo CF score pri potrjenih korekcijah
               in ga minimizirajo izven korekcij. Trening traja 2–5 minut.
             </p>
-            <button class="btn" id="btn-train-model" onclick="startBottomTraining()">&#x25B6; Zaženi Trening ML Modela</button>
+            <button class="btn wr" id="btn-train-model" onclick="startBottomTraining()">&#x25B6; Zaženi Trening ML Modela</button>
             <span id="train-status-inline" style="font-size:11px;color:var(--muted);margin-left:12px"></span>
           </div>
           <div class="card" id="train-model-card" style="display:none">
@@ -1519,7 +1521,7 @@ async function loadSchedule(){
     const next=d.next_run?new Date(d.next_run).toLocaleString('sl-SI',{weekday:'short',hour:'2-digit',minute:'2-digit'}):'—';
     lbl.textContent=d.enabled?`Auto-scan ${d.time} · next: ${next}`:`Auto-scan paused (${d.time} daily)`;
     btn.textContent=d.enabled?'⏸ Pause':'▶ Enable';
-    btn.className='btn btn-sm '+(d.enabled?'btn-r':'btn-g');
+    btn.className='btn btn-sm wr '+(d.enabled?'btn-r':'btn-g');
     btn.dataset.enabled=d.enabled?'1':'0';
   }catch{}
 }
@@ -3686,6 +3688,7 @@ function _n(v,d=1){return v==null?'—':Number(v).toLocaleString('sl-SI',{minimu
 function _dt(iso){const d=new Date(iso);return isNaN(d)?'—':d.toLocaleDateString('sl-SI')+' '+d.toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'});}
 function _setMe(me){
   _me=me;
+  document.body.classList.toggle('ro',!me.is_admin);
   const nm=document.getElementById('tn-user-name');if(nm)nm.textContent=me.username;
   document.querySelectorAll('.tn-acct>.tn-link').forEach(l=>l.dataset.m='Račun · '+me.username);
   document.querySelectorAll('.tn-admin').forEach(x=>x.style.display=me.is_admin?'':'none');
@@ -3716,7 +3719,7 @@ async function loadAccount(){
   const s=_me.settings||{};
   const b=document.getElementById('ac-budget'),l=document.getElementById('ac-loss');
   b.value=s.budget_eur;l.value=s.max_loss_eur;b.oninput=l.oninput=_acCap;_acCap();
-  document.getElementById('ac-who').textContent='Uporabnik: '+_me.username+(_me.is_admin?' (skrbnik)':'');
+  document.getElementById('ac-who').textContent='Uporabnik: '+_me.username+(_me.is_admin?' (skrbnik)':' (samo branje)');
   document.getElementById('ac-admin').style.display=_me.is_admin?'':'none';
   if(_me.is_admin)loadUsers();
 }
@@ -3746,7 +3749,7 @@ async function loadUsers(){
         u.status!=='approved'?`<button class="btn" onclick="userAction(${u.id},'approve','${nm}')">Odobri</button>`:'',
         u.status==='approved'?`<button class="btn" onclick="userAction(${u.id},'disable','${nm}')">Onemogoči</button>`:'',
         `<button class="btn" onclick="userAction(${u.id},'delete','${nm}')">Izbriši</button>`].filter(Boolean).join(' ');
-      return`<tr><td class="rn">#${i+1}</td><td><span class="tt">${nm}</span>${u.is_admin?' <span class="badge bb">skrbnik</span>':''}</td>
+      return`<tr><td class="rn">#${i+1}</td><td><span class="tt">${nm}</span>${u.is_admin?' <span class="badge bb">skrbnik</span>':' <span class="mt">samo branje</span>'}</td>
         <td><span class="badge ${c}">${t}</span></td><td>${_dt(u.created_at)}</td><td>${u.last_login?_dt(u.last_login):'—'}</td>
         <td style="white-space:nowrap">${acts}</td></tr>`;
     }).join('')||'<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--muted)">Ni uporabnikov</td></tr>';

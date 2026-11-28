@@ -4,7 +4,9 @@ auth.py — prijava, registracija in odobritev uporabnikov
 The whole dashboard is behind a login. Anyone can register, but a new account is
 "pending" and cannot log in until an admin approves it, so before approval a
 visitor sees nothing but the login page. Every /api route needs an approved
-session; /api/admin/* needs an admin.
+session; /api/admin/* needs an admin. Approved users who aren't admins can only
+read (the owner's choice, 2026-11-28): any request other than GET/HEAD is
+refused for them, except changing their own password and settings.
 
   - Passwords: scrypt (n=2^15, r=8, p=1) with a random salt, compared in constant time.
   - Sessions: a random token in an HttpOnly, SameSite=Lax cookie (Secure over HTTPS).
@@ -50,6 +52,8 @@ USER_FAILS    = (5, 15 * 60)             # failed logins per username within the
 IP_REGISTER   = (5, 60 * 60)             # registrations per client IP within the window
 PUBLIC_PATHS  = {"/auth/login", "/auth/register", "/auth/logout", "/logo.png", "/favicon.ico"}
 PAGE_PATHS    = {"/", "/dashboard"}
+SAFE_METHODS  = {"GET", "HEAD"}
+SELF_SERVICE  = {"/auth/password", "/auth/settings"}   # all a read-only user may change: their own account
 
 # Trading settings (options trade ideas): the money set aside for options and the
 # most the user is prepared to lose of it.
@@ -438,6 +442,9 @@ def install(app, login_page: str = LOGIN_PAGE) -> None:
             return JSONResponse({"detail": "Prijava je potrebna."}, status_code=401)
         if path.startswith("/api/admin/") and not user["is_admin"]:
             return JSONResponse({"detail": "Samo za skrbnika."}, status_code=403)
+        if request.method not in SAFE_METHODS and not user["is_admin"] and path not in SELF_SERVICE:
+            return JSONResponse({"detail": "Tvoj račun je samo za branje: spreminjati sme le skrbnik."},
+                                status_code=403)
         request.state.user = user
         return await call_next(request)
 
