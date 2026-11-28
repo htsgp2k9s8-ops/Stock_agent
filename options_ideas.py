@@ -770,7 +770,7 @@ def _open_entry(db: sqlite3.Connection, session: str, idea: dict) -> int | None:
              ex.get("take_profit"), ex.get("stop"), ex.get("days_left"), session, entry, idea["spot"]))
         jid = cur.lastrowid
         db.execute("INSERT OR REPLACE INTO idea_marks (journal_id, date, value, spot, note) VALUES (?,?,?,?,?)",
-                   (jid, session, entry, idea["spot"], "odprto"))
+                   (jid, session, entry, idea["spot"], "opened"))
     return jid
 
 
@@ -840,8 +840,8 @@ def _mark_open(db, session: str, rows: dict, growth: dict | None, sell: dict | N
                 value = _intrinsic(legs, s_exp)
                 with db:
                     db.execute("INSERT OR REPLACE INTO idea_marks VALUES (?,?,?,?,?)",
-                               (e["id"], session, value, s_exp, "rok potekel"))
-                _close(db, e, session, value, "rok potekel")
+                               (e["id"], session, value, s_exp, "expired"))
+                _close(db, e, session, value, "expired")
                 marked += 1
                 closed += 1
                 continue
@@ -849,20 +849,20 @@ def _mark_open(db, session: str, rows: dict, growth: dict | None, sell: dict | N
             reason = None
             if value is not None:
                 if e["source"] == "event" and e["earnings_at"] and sess >= reaction_day(e["earnings_at"]):
-                    reason = "po objavi earnings"
+                    reason = "after earnings"
                 elif e["take_profit"] is not None and value >= e["entry"] * (1 + e["take_profit"]):
-                    reason = "cilj dosežen"
+                    reason = "target hit"
                 elif e["stop"] is not None and value <= e["entry"] * (1 - e["stop"]):
                     reason = "stop"
                 elif e["days_left"] and (expiry - sess).days <= e["days_left"]:
-                    reason = f"čas ({e['days_left']} dni do roka)"
+                    reason = f"time ({e['days_left']} days left)"
                 elif e["source"] == "growth" and growth is not None and growth.get(t) not in UP_STATUSES:
-                    reason = "signal izginil"
+                    reason = "signal gone"
                 elif e["source"] == "sell" and sell is not None and sell.get(t) not in DOWN_STATUSES:
-                    reason = "signal izginil"
+                    reason = "signal gone"
             with db:
                 db.execute("INSERT OR REPLACE INTO idea_marks VALUES (?,?,?,?,?)",
-                           (e["id"], session, value, spot, None if value is not None else "ni cene"))
+                           (e["id"], session, value, spot, None if value is not None else "no quote"))
                 if value is not None:
                     db.execute("UPDATE idea_journal SET last_date = ?, last_value = ?, last_spot = ?, pnl = ? "
                                "WHERE id = ?", (session, value, spot, value / e["entry"] - 1, e["id"]))
