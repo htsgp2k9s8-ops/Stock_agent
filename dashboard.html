@@ -344,6 +344,36 @@ tbody td{padding:6px 10px;vertical-align:middle}
 .sv-note ul{margin:0;padding-left:18px}
 .sv-note li{margin:4px 0}
 .sv-small{font-size:11px;color:var(--muted);line-height:1.6;margin:-8px 2px 16px}
+/* ── Trade idea (Volatilnost tab), journal, account, user menu ───────────────── */
+.idea{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:18px}
+.idea-hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.idea-hdr h3{font-size:12px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.idea-views{display:flex;gap:6px;flex-wrap:wrap}
+.idea-verdict{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 14px;border-radius:10px;margin-bottom:12px;font-size:14px;font-weight:700;line-height:1.45}
+.idea-verdict.buy{background:rgba(74,222,128,.07);border:1px solid rgba(74,222,128,.3);color:#d1fae5}
+.idea-verdict.avoid{background:rgba(248,113,113,.07);border:1px solid rgba(248,113,113,.3);color:#fee2e2}
+.idea-verdict.none{background:var(--card2);border:1px solid var(--border);color:var(--text)}
+.idea-why{font-size:12px;line-height:1.65;margin-bottom:12px}
+.idea-why ul{margin:4px 0 0;padding-left:18px}
+.idea-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.idea-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.idea-box{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:11px 14px;font-size:12px;line-height:1.65}
+.idea-box h4{font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.idea-box ul{margin:0;padding-left:18px}
+.idea-warn{margin-top:14px;color:#fde68a}
+.idea-foot{font-size:11px;color:var(--muted);line-height:1.65;margin-top:12px}
+.idea details{margin-top:4px}
+.idea summary{cursor:pointer;color:var(--a2);font-size:12px;font-weight:700;margin-bottom:10px}
+.acct-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:18px}
+.acct-card h3{font-size:13px;font-weight:800;margin-bottom:12px}
+.acct-card label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);margin-bottom:10px}
+.acct-card .inp{width:100%}
+.acct-card .mt{display:block;line-height:1.6;margin-bottom:12px}
+.acct-msg{font-size:12px;margin-top:8px;min-height:16px}
+.tn-user .tn-dd{left:auto;right:0;min-width:210px}
+.tn-user.open .tn-dd{display:block}
+.tn-pend{display:inline-block;min-width:18px;padding:1px 5px;border-radius:9px;background:var(--red);color:#fff;font-size:10px;font-weight:800;text-align:center;margin-left:5px;line-height:1.4}
+.tn-acct{display:none}
 @media (max-width:1300px){.ov-grid{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:1000px){.ov-layout{grid-template-columns:minmax(0,1fr)}.ov-side .market-panel{position:static}}
 @media (max-width:768px){
@@ -376,6 +406,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
   .tn-links .tn-link::before{content:attr(data-m);font-size:11px;text-transform:uppercase;letter-spacing:.8px}
   .tn-dd{display:block;position:static;min-width:0;padding:0;background:none;border:none;box-shadow:none}
   .tn-dd-item{padding:12px 10px;font-size:15px;color:var(--text);white-space:normal}
+  .tn-links .tn-acct{display:block}
 }
 @media (max-width:768px){
   body{font-size:13px}
@@ -457,6 +488,11 @@ tbody td{padding:6px 10px;vertical-align:middle}
   .btn{padding:9px 14px;font-size:12.5px}
   .tab-btn,.cal-tab-btn{padding:9px 14px;font-size:13px}
   /* iOS Safari zooms into any input with text under 16px */
+  .idea{padding:12px}
+  .idea-cols{grid-template-columns:minmax(0,1fr)}
+  .idea-views{width:100%}
+  .idea-views .opt-f{flex:1 1 auto}
+  .idea-verdict{font-size:13.5px}
   input,select,textarea{font-size:16px!important}
 }
 @media (max-width:768px),(hover:none) and (pointer:coarse){
@@ -486,6 +522,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
         <div class="tn-dd-item" onclick="navTo('dividends')">Dividend Capture</div>
         <div class="tn-dd-item" onclick="navTo('dips')">Dip Capture</div>
         <div class="tn-dd-item" onclick="navTo('options')">Options Radar</div>
+        <div class="tn-dd-item" onclick="navTo('ideas')">Dnevnik predlogov</div>
         <div class="tn-dd-item" onclick="navTo('stock')">Stock Analysis</div>
       </div>
     </div>
@@ -505,12 +542,27 @@ tbody td{padding:6px 10px;vertical-align:middle}
         <div class="tn-dd-item" onclick="navTo('calendar')">Calendar</div>
       </div>
     </div>
+    <div class="tn-item tn-has-dd tn-acct">
+      <span class="tn-link" data-m="Račun">Račun &#9662;</span>
+      <div class="tn-dd">
+        <div class="tn-dd-item" onclick="navTo('account')">Nastavitve in geslo</div>
+        <div class="tn-dd-item tn-admin" style="display:none" onclick="navTo('account')">Uporabniki<span class="tn-pend" style="display:none"></span></div>
+        <div class="tn-dd-item" onclick="logout()">Odjava</div>
+      </div>
+    </div>
   </div>
   <div class="tn-right">
-    <button class="tn-login-btn" onclick="alert('Prijava prihaja kmalu.')">
+    <div class="tn-item tn-has-dd tn-user" id="tn-user">
+      <button class="tn-login-btn" type="button" onclick="document.getElementById('tn-user').classList.toggle('open')">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-      Vpis
-    </button>
+        <span id="tn-user-name">Račun</span><span class="tn-pend" style="display:none"></span>
+      </button>
+      <div class="tn-dd">
+        <div class="tn-dd-item" onclick="navTo('account')">Nastavitve in geslo</div>
+        <div class="tn-dd-item tn-admin" style="display:none" onclick="navTo('account')">Uporabniki<span class="tn-pend" style="display:none"></span></div>
+        <div class="tn-dd-item" onclick="logout()">Odjava</div>
+      </div>
+    </div>
   </div>
   <div class="api-status"><div class="dot" id="api-dot"></div><span id="api-lbl">Connecting&hellip;</span></div>
   <button class="tn-burger" onclick="toggleMenu()" aria-label="Meni"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -816,6 +868,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
     <div class="scanbar"><span id="opt-txt">Nalagam&hellip;</span><span id="opt-mkt" class="scanbar-ts"></span></div>
     <div class="toolbar" id="opt-filters">
       <button class="opt-f active" data-f="all">Vse</button>
+      <button class="opt-f" data-f="idea">Predlogi</button>
       <button class="opt-f" data-f="cheap">Poceni</button>
       <button class="opt-f" data-f="setup">Poceni + stiskanje</button>
       <button class="opt-f" data-f="rich">Drago</button>
@@ -824,13 +877,58 @@ tbody td{padding:6px 10px;vertical-align:middle}
       <button class="opt-f" data-f="sell">Sell Radar</button>
       <input class="inp" id="opt-search" placeholder="Ticker ali ime" oninput="renderOptions()" style="width:170px">
       <span id="opt-cnt" style="color:var(--muted);font-size:11px"></span>
+      <button class="btn" style="margin-left:auto" onclick="navTo('ideas')">Dnevnik predlogov &rarr;</button>
     </div>
     <div class="tw"><table class="t-rank" id="opt-table">
-      <thead><tr><th>#</th><th data-k="ticker">Ticker</th><th data-k="signal">Signal</th><th data-k="iv30">IV30</th><th data-k="iv_rank">IV Rank</th><th data-k="iv_hv">IV/HV</th><th data-k="hv20">HV20</th><th data-k="hv20_pctl">HV pctl</th><th data-k="bbw20_pctl">Stiskanje</th><th data-k="term">IV30/IV90</th><th data-k="skew25">Skew</th><th data-k="days_to_earnings">Earnings</th><th data-k="ogm">OGM</th><th data-k="close">Cena</th></tr></thead>
-      <tbody id="opt-tbody"><tr><td colspan="14" style="text-align:center;padding:30px;color:var(--muted)">Nalagam&hellip;</td></tr></tbody>
+      <thead><tr><th>#</th><th data-k="ticker">Ticker</th><th data-k="signal">Signal</th><th data-k="idea">Predlog</th><th data-k="iv30">IV30</th><th data-k="iv_rank">IV Rank</th><th data-k="iv_hv">IV/HV</th><th data-k="hv20">HV20</th><th data-k="hv20_pctl">HV pctl</th><th data-k="bbw20_pctl">Stiskanje</th><th data-k="term">IV30/IV90</th><th data-k="skew25">Skew</th><th data-k="days_to_earnings">Earnings</th><th data-k="ogm">OGM</th><th data-k="close">Cena</th></tr></thead>
+      <tbody id="opt-tbody"><tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted)">Nalagam&hellip;</td></tr></tbody>
     </table></div>
-    <div class="opt-legend"><b>Signal</b> pove, ali so opcije na delnico poceni ali drage. Ko ima delnica vsaj 60 dni posnete zgodovine, odloča <b>IV Rank</b> (0 = najnižja IV v zadnjem letu, 100 = najvišja): do 30 poceni, od 70 drago. Pred tem se IV30 primerja z dejansko volatilnostjo: poceni, če je pod 0,9&times; HV20 <i>in</i> HV60, drago, če je nad 1,3&times; obeh. Ko je dejanska volatilnost na letnem vrhu (HV pctl 80 ali več, na primer takoj po padcu trga), se »poceni« po tem merilu ne prikaže: IV pod HV takrat pomeni, da trg pričakuje mirnejše tedne, ne poceni opcij. Oznaka <b>stisk</b> pomeni stiskanje, <b>IV30&gt;IV90</b> bližnji dogodek, <b>E</b> earnings v 30 dneh.<br>
+    <div class="opt-legend"><b>Predlog</b> je posel, ki ga dnevni izračun pripravi delnici s signalom (Growth ali Sell Radar, poceni opcije pred earnings, stiskanje): nakup calla, puta ali straddla, ali „ne kupuj“ z razlogom (pokaži z miško). Pogodbo, velikost posla in pravila za izstop najdeš na strani delnice, zavihek Volatilnost; vsak nov predlog za nakup gre v <a href="#ideas" onclick="navTo('ideas');return false" style="color:var(--a2)">Dnevnik predlogov</a>.<br>
+    <b>Signal</b> pove, ali so opcije na delnico poceni ali drage. Ko ima delnica vsaj 60 dni posnete zgodovine, odloča <b>IV Rank</b> (0 = najnižja IV v zadnjem letu, 100 = najvišja): do 30 poceni, od 70 drago. Pred tem se IV30 primerja z dejansko volatilnostjo: poceni, če je pod 0,9&times; HV20 <i>in</i> HV60, drago, če je nad 1,3&times; obeh. Ko je dejanska volatilnost na letnem vrhu (HV pctl 80 ali več, na primer takoj po padcu trga), se »poceni« po tem merilu ne prikaže: IV pod HV takrat pomeni, da trg pričakuje mirnejše tedne, ne poceni opcij. Oznaka <b>stisk</b> pomeni stiskanje, <b>IV30&gt;IV90</b> bližnji dogodek, <b>E</b> earnings v 30 dneh.<br>
     <b>IV30</b> je pričakovana letna volatilnost za 30 dni (ATM, iz cen opcij). <b>IV/HV</b> je IV30 deljena z dejansko 20-dnevno volatilnostjo. <b>HV pctl</b> pove, kje je HV20 glede na zadnje leto. <b>Stiskanje</b> je percentil širine Bollingerjevih pasov: do 10 pomeni stiskanje, ki mu pogosto sledi večji premik. <b>IV30/IV90</b> nad 1,05 pomeni, da trg pričakuje bližnji dogodek. <b>Skew</b> je IV 25-delta puta minus IV 25-delta calla v točkah: višji pomeni dražje pute. <b>Earnings</b> prikaže datum (* = ocena) in pričakovani premik iz ATM straddla prve zapadlosti po objavi. Klik na vrstico odpre analizo delnice z zavihkom Volatilnost. Podatki se posnamejo vsak trgovalni dan po zaprtju borze. To ni finančni nasvet.</div>
+  </div>
+
+<!-- ═══ DNEVNIK PREDLOGOV ═══════════════════════════════════════════════════ -->
+  <div class="sec" id="sec-ideas">
+    <div class="scanbar"><span id="ij-txt">Nalagam&hellip;</span><span class="scanbar-ts" id="ij-ts"></span></div>
+    <div class="stat-grid" id="ij-stats"></div>
+    <div class="chart-title" style="margin:4px 2px 8px">Predlogi zadnjega dne</div>
+    <div class="tw"><table class="t-rank" id="ij-today"><thead><tr><th>#</th><th>Ticker</th><th>Predlog</th><th>Pogodba</th><th>Premija</th><th>Pogodb</th><th>Razlog</th></tr></thead>
+      <tbody id="ij-today-body"><tr><td colspan="7" style="text-align:center;padding:24px;color:var(--muted)">Nalagam&hellip;</td></tr></tbody></table></div>
+    <div class="chart-title" style="margin:4px 2px 8px">Dnevnik</div>
+    <div class="tw"><table class="t-rank" id="ij-table"><thead><tr><th>#</th><th>Ticker</th><th>Posel</th><th>Vir</th><th>Odprto</th><th>Vstop</th><th>Zdaj / izhod</th><th>Izid</th><th>Stanje</th></tr></thead>
+      <tbody id="ij-body"><tr><td colspan="9" style="text-align:center;padding:24px;color:var(--muted)">Nalagam&hellip;</td></tr></tbody></table></div>
+    <div class="opt-legend"><b>Kako deluje dnevnik.</b> Vsak trgovalni dan po zaprtju borze izračun pripravi predloge za vse delnice s signalom. Vsak nov predlog za nakup se tu odpre po sredinski ceni (na pol med bid in ask) in se vsak dan ovrednoti po Yahoojevih cenah. Zapre se po pravilih s kartice: posamezna opcija pri +100&nbsp;% ali −50&nbsp;%, 21 dni pred rokom ali ko signal izgine; straddle pri +50&nbsp;% ali −40&nbsp;%; straddle čez earnings prvi trgovalni dan po objavi. Iste delnice v isti smeri dnevnik 14 dni po zaprtju ne odpre znova. Število pogodb je po privzetih pravilih (5.000&nbsp;€ za opcije, največ 2.000&nbsp;€ izgube, torej največ 1.000&nbsp;€ na posel).<br>
+    Dnevnik ni simulacija enega računa: odpre vse predloge hkrati, kar bi pravilo o skupni izgubi preseglo. Pove pa, ali pravila v povprečju prinašajo dobiček. Prodaja pogosto ni mogoča po sredinski ceni, zato je resnični izid nekoliko slabši od zapisanega.</div>
+  </div>
+
+<!-- ═══ RAČUN ════════════════════════════════════════════════════════════════ -->
+  <div class="sec" id="sec-account">
+    <div class="acct-grid">
+      <div class="card acct-card">
+        <h3>Trgovanje z opcijami</h3>
+        <label>Denar za opcije (€)<input class="inp" id="ac-budget" type="number" min="100" step="100" inputmode="numeric"></label>
+        <label>Največ, kar sem pripravljen izgubiti (€)<input class="inp" id="ac-loss" type="number" min="10" step="100" inputmode="numeric"></label>
+        <span class="mt" id="ac-cap"></span>
+        <button class="btn" onclick="saveSettings()">Shrani</button>
+        <div class="acct-msg" id="ac-msg"></div>
+      </div>
+      <div class="card acct-card">
+        <h3>Spremeni geslo</h3>
+        <label>Trenutno geslo<input class="inp" id="ac-old" type="password" autocomplete="current-password"></label>
+        <label>Novo geslo (vsaj 10 znakov)<input class="inp" id="ac-new" type="password" autocomplete="new-password"></label>
+        <label>Ponovi novo geslo<input class="inp" id="ac-new2" type="password" autocomplete="new-password"></label>
+        <button class="btn" onclick="changePassword()">Spremeni geslo</button>
+        <div class="acct-msg" id="ac-pmsg"></div>
+      </div>
+    </div>
+    <div id="ac-admin" style="display:none">
+      <div class="chart-title" style="margin:4px 2px 8px">Uporabniki</div>
+      <div class="tw"><table class="t-rank" id="ac-users"><thead><tr><th>#</th><th>Uporabnik</th><th>Stanje</th><th>Registracija</th><th>Zadnja prijava</th><th>Dejanja</th></tr></thead>
+        <tbody id="ac-users-body"></tbody></table></div>
+      <div class="opt-legend">Nov uporabnik se registrira na strani za prijavo in do odobritve ne vidi ničesar. Onemogočen uporabnik je takoj odjavljen.</div>
+    </div>
+    <div class="toolbar"><span class="mt" id="ac-who"></span><button class="btn" onclick="logout()">Odjava</button></div>
   </div>
 
   <!-- ═══ SECTORS ════════════════════════════════════════════════════════════ -->
@@ -1013,6 +1111,11 @@ tbody td{padding:6px 10px;vertical-align:middle}
 <script>
 'use strict';
 
+/* ── Login (auth.py): every request carries the session cookie; a 401 means it
+   ended (logged out, expired, account disabled), and a reload shows the login page. */
+const _fetch0=window.fetch.bind(window);let _authGone=false;
+window.fetch=async(...a)=>{const r=await _fetch0(...a);if(r.status===401&&!_authGone){_authGone=true;location.reload();}return r;};
+
 /* ── Chart zoom/pan helper ───────────────────────────────────────────────────
    Scroll wheel = zoom X axis  |  Click+drag = pan  |  Dbl-click = reset zoom
    Touch screens: no pinch/drag, since a finger on the chart could no longer scroll
@@ -1156,13 +1259,14 @@ function setMsg(id,html,col){const el=document.getElementById(id);if(!el)return;
 
 /* ── navigation ──────────────────────────────────────────────────────────── */
 const NAV_T={overview:'Market Overview',options:'Options Radar',scanner:'Growth Radar',stock:'Single Stock',portfolio:'Boring Million Portfolio',watchlist:'Watchlist',sell:'Sell Radar',sectors:'Sectors',calendar:'Calendar',bottom:'Correction Finder'};
-const NAV_L={scanner:loadScanner,stock:()=>{},overview:loadOverview,options:loadOptions,myportfolio:()=>{},portfolio:loadPortfolio,watchlist:loadWatchlist,sell:loadSell,bottom:loadBottomOnNav,dividends:loadDividends,dips:loadDips,sectors:loadSectors,calendar:loadCalendar};
-const NAV_GROUP={overview:"overview",options:"analysis",scanner:"analysis",bottom:"analysis",sell:"analysis",dividends:"analysis",dips:"analysis",stock:"analysis",portfolio:"portfolio",myportfolio:"portfolio",watchlist:"portfolio",sectors:"overview",calendar:"overview","cal-earnings":"overview","cal-economic":"overview","cal-dividends":"overview"};
+const NAV_L={ideas:loadIdeasJournal,account:loadAccount,scanner:loadScanner,stock:()=>{},overview:loadOverview,options:loadOptions,myportfolio:()=>{},portfolio:loadPortfolio,watchlist:loadWatchlist,sell:loadSell,bottom:loadBottomOnNav,dividends:loadDividends,dips:loadDips,sectors:loadSectors,calendar:loadCalendar};
+const NAV_GROUP={overview:"overview",options:"analysis",ideas:"analysis",account:"account",scanner:"analysis",bottom:"analysis",sell:"analysis",dividends:"analysis",dips:"analysis",stock:"analysis",portfolio:"portfolio",myportfolio:"portfolio",watchlist:"portfolio",sectors:"overview",calendar:"overview","cal-earnings":"overview","cal-economic":"overview","cal-dividends":"overview"};
 function toggleMenu(open){
   // ☰ menu on narrow screens: the links show only while the nav has .menu-open
   document.querySelector('.topnav').classList.toggle('menu-open',open);
 }
 function navTo(id){
+  const um=document.getElementById('tn-user');if(um)um.classList.remove('open');
   // Picked from the ☰ menu: close it and start the new page at the top
   if(document.querySelector('.topnav.menu-open')){toggleMenu(false);window.scrollTo(0,0);}
   const calSubs=["cal-earnings","cal-economic","cal-dividends"];
@@ -1282,9 +1386,11 @@ function openStockFinancial(ticker){
 
 /* ── API health ──────────────────────────────────────────────────────────── */
 async function checkApi(){
-  try{const r=await fetch(API+'/',{signal:AbortSignal.timeout(3000)});
+  // /auth/me: small, says who is logged in (and refreshes the admin's count of waiting accounts)
+  try{const r=await fetch(API+'/auth/me',{signal:AbortSignal.timeout(5000)});
     document.getElementById('api-dot').className=r.ok?'dot ok':'dot err';
     document.getElementById('api-lbl').textContent=r.ok?'API Online':'API Error';
+    if(r.ok)_setMe(await r.json());
   }catch{document.getElementById('api-dot').className='dot err';document.getElementById('api-lbl').textContent='API Offline'}
 }
 
@@ -3389,7 +3495,7 @@ async function loadOptions(){
     }));
     document.querySelectorAll('#opt-table th[data-k]').forEach(th=>th.addEventListener('click',()=>{
       const k=th.dataset.k;
-      _optSort=_optSort.k===k?{k,dir:-_optSort.dir}:{k,dir:(k==='ticker'||k==='signal'||k==='days_to_earnings')?1:-1};
+      _optSort=_optSort.k===k?{k,dir:-_optSort.dir}:{k,dir:(k==='ticker'||k==='signal'||k==='idea'||k==='days_to_earnings')?1:-1};
       renderOptions();
     }));
   }
@@ -3401,7 +3507,7 @@ function renderOptions(){
   const d=_optData||{rows:[]},rows=d.rows||[];
   if(!d.date){
     setMsg('opt-txt','Ni še posnetih podatkov — beleženje teče vsak trgovalni dan po zaprtju borze (okoli 23:00).','var(--muted)');
-    document.getElementById('opt-tbody').innerHTML='<tr><td colspan="14" style="text-align:center;padding:30px;color:var(--muted)">Ni podatkov</td></tr>';
+    document.getElementById('opt-tbody').innerHTML='<tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted)">Ni podatkov</td></tr>';
     return;
   }
   const m=d.market||{},stress=m.vix!=null&&m.vix3m!=null&&m.vix>m.vix3m,rl=d.rules||{};
@@ -3419,11 +3525,12 @@ function renderOptions(){
       case'earn':return o.days_to_earnings!=null&&o.days_to_earnings>0&&o.days_to_earnings<=14;
       case'growth':return o.ogm!=null;
       case'sell':return o.sell_score!=null;
+      case'idea':return!!(o.idea&&o.idea.verdict==='buy');
       default:return true;
     }
   });
   const ORD={cheap:0,fair:1,rich:2};
-  const val=(o,k)=>k==='signal'?(o.signal?ORD[o.signal]:null):o[k];
+  const val=(o,k)=>k==='signal'?(o.signal?ORD[o.signal]:null):k==='idea'?_ideaOrd(o):o[k];
   list.sort((a,b)=>{
     const va=val(a,_optSort.k),vb=val(b,_optSort.k);
     if(va==null&&vb==null)return 0;if(va==null)return 1;if(vb==null)return -1;
@@ -3440,6 +3547,7 @@ function renderOptions(){
     <td class="rn">#${i+1}</td>
     <td><span class="tt">${o.ticker}</span><br><span class="mt">${(o.name||'').slice(0,24)}</span></td>
     <td>${o.signal?`<span class="badge ${SIG_CLS[o.signal]}">${SIG_TXT[o.signal]}</span>`:'<span class="mt">—</span>'}${_optFlags(o)}</td>
+    <td>${_ideaCell(o)}</td>
     <td>${_pctFrac(o.iv30)}</td>
     <td>${o.iv_rank!=null?o.iv_rank:'—'}<br><span class="mt">${o.iv_days||0}&nbsp;d</span></td>
     <td class="${o.iv_hv==null?'':o.iv_hv<0.9?'pos':o.iv_hv>1.3?'neg':''}">${o.iv_hv!=null?o.iv_hv.toFixed(2):'—'}</td>
@@ -3451,7 +3559,7 @@ function renderOptions(){
     <td>${o.earnings_date?`${fmtDateSl(o.earnings_date).replace(/ \d{4}$/,'')}${o.earnings_estimated?'*':''}<br><span class="mt">${o.earnings_move!=null?'±'+(o.earnings_move*100).toFixed(1)+'&nbsp;%':''}</span>`:'—'}</td>
     <td>${o.ogm!=null?ogmBar(o.ogm):(o.sell_score!=null?`<span class="mt">sell ${o.sell_score.toFixed(0)}</span>`:'—')}</td>
     <td>$${fmtd(o.close)}</td>
-  </tr>`).join(''):'<tr><td colspan="14" style="text-align:center;padding:30px;color:var(--muted)">Ni delnic za ta filter</td></tr>';
+  </tr>`).join(''):'<tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted)">Ni delnic za ta filter</td></tr>';
 }
 
 /* ═══ STOCK PAGE: VOLATILNOST TAB ═══════════════════════════════════════════
@@ -3462,6 +3570,8 @@ function openStockVol(t){_openVolTabAfterAnalyze=true;openStock(t);}
 function _svReset(){
   _svTicker=null;
   if(_svChart){_svChart.destroy();_svChart=null;}
+  _ideaView='auto';_ideaReq++;
+  if(_ideaChart){_ideaChart.destroy();_ideaChart=null;}
   const b=document.getElementById('sv-body');
   if(b)b.innerHTML='<div class="mt" style="padding:20px 0">Opcije in volatilnost se naložijo, ko odpreš ta zavihek.</div>';
 }
@@ -3541,12 +3651,13 @@ function renderStockVol(d){
     notes.push(t);
   }
   const moves=(em.moves||[]).map(m=>`<tr><td>${fmtDateSl(m.date)}</td><td class="${pCls(m.move)}">${sgn(m.move*100,1)}&nbsp;%</td></tr>`).join('');
-  body.innerHTML=`<div class="stat-grid">${cards.join('')}</div>
+  body.innerHTML=`<div class="idea" id="sv-idea"></div><div class="stat-grid">${cards.join('')}</div>
     <div class="sv-note"><ul>${notes.map(n=>`<li>${n}</li>`).join('')}</ul></div>
     <div class="chart-wrap"><div class="chart-title"><span>Dejanska (HV20) in implicitna volatilnost (IV30, IV90)</span><span>${_rngHtml(true)}<button class="btn-reset-zoom" id="rz-sv" onclick="resetZoom(_svChart,'rz-sv')">&#x21BA; Reset</button></span></div><div class="ch280"><canvas id="sv-chart" ondblclick="resetZoom(_svChart,'rz-sv')"></canvas></div></div>
     <div class="sv-small">HV20 je izračunana iz dnevnih cen za zadnji 2 leti. IV se beleži od 27. 11. 2026 dalje, zato njena črta šele raste${live.trade_date?' (današnja vrednost je z dne '+fmtDateSl(live.trade_date)+')':''}.</div>
     ${moves?`<div class="card" style="max-width:420px;margin-bottom:18px"><div class="chart-title">Pretekli premiki ob earnings</div><table class="t-stick"><thead><tr><th>Objava</th><th>Premik</th></tr></thead><tbody>${moves}</tbody></table></div>`:''}`;
   _svDraw(live,hist,row);
+  loadIdea(_ideaView);
 }
 function _svDraw(live,hist,row){
   if(_svChart){_svChart.destroy();_svChart=null;}
@@ -3562,6 +3673,249 @@ function _svDraw(live,hist,row){
     {label:'IV30',data:labels.map(x=>iv30[x]??null),borderColor:'#a78bfa',backgroundColor:'#a78bfa',borderWidth:1.8,pointRadius:few?3:0,spanGaps:false},
     {label:'IV90',data:labels.map(x=>iv90[x]??null),borderColor:'#fbbf24',backgroundColor:'#fbbf24',borderWidth:1.2,borderDash:[5,4],pointRadius:few?2:0,spanGaps:false}]},
     options:_lineOpts('rz-sv',v=>(v*100).toFixed(0)+' %',l=>{const[y,m]=String(l).split('-');return`${+m}/${String(y).slice(2)}`;})});
+}
+
+/* ═══ LOGIN, ACCOUNT, USERS (auth.py) ══════════════════════════════════════
+   /auth/me says who is logged in; an admin also sees the accounts waiting for
+   approval and approves them on the Račun page. */
+let _me=null;
+function _attr(s){return escHtml(String(s||'')).replace(/"/g,'&quot;');}
+function _eur(v){return v==null?'—':Math.round(v).toLocaleString('sl-SI')+'&nbsp;€';}
+function _usd(v,d=2){return v==null?'—':Number(v).toLocaleString('sl-SI',{minimumFractionDigits:d,maximumFractionDigits:d})+'&nbsp;$';}
+function _n(v,d=1){return v==null?'—':Number(v).toLocaleString('sl-SI',{minimumFractionDigits:d,maximumFractionDigits:d}).replace('-','−');}
+function _dt(iso){const d=new Date(iso);return isNaN(d)?'—':d.toLocaleDateString('sl-SI')+' '+d.toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'});}
+function _setMe(me){
+  _me=me;
+  const nm=document.getElementById('tn-user-name');if(nm)nm.textContent=me.username;
+  document.querySelectorAll('.tn-acct>.tn-link').forEach(l=>l.dataset.m='Račun · '+me.username);
+  document.querySelectorAll('.tn-admin').forEach(x=>x.style.display=me.is_admin?'':'none');
+  const n=me.pending||0;
+  document.querySelectorAll('.tn-pend').forEach(b=>{b.textContent=n;b.style.display=me.is_admin&&n?'':'none';});
+}
+async function logout(){
+  try{await fetch(API+'/auth/logout',{method:'POST'});}catch(e){}
+  location.reload();
+}
+async function _postJson(url,body){
+  const r=await fetch(API+url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+  let d={};try{d=await r.json();}catch(e){}
+  return{ok:r.ok&&d.ok!==false,detail:d.detail||(r.ok?'':'Napaka ('+r.status+')'),data:d};
+}
+function _acMsg(id,t,ok){const el=document.getElementById(id);el.textContent=t;el.style.color=ok?'var(--green)':'var(--red)';}
+function _acCap(){
+  const b=+document.getElementById('ac-budget').value,l=+document.getElementById('ac-loss').value,el=document.getElementById('ac-cap');
+  if(!(b>0&&l>0)){el.textContent='';return;}
+  const cap=Math.min(l*0.5,b*0.2);
+  el.innerHTML=`En posel lahko stane največ <b style="color:var(--text)">${_eur(cap)}</b>: polovico največje izgube in največ 20&nbsp;% denarja za opcije. `
+    +`Z izstopom pri −50&nbsp;% neuspešen posel stane okoli ${_eur(cap/2)}. V vseh odprtih poslih skupaj imej največ ${_eur(l)}: `
+    +`tudi če bi vsi izgubili vso vrednost, ne izgubiš več, kot si pripravljen.`;
+}
+async function loadAccount(){
+  try{const r=await fetch(API+'/auth/me');if(r.ok)_setMe(await r.json());}catch(e){}
+  if(!_me)return;
+  const s=_me.settings||{};
+  const b=document.getElementById('ac-budget'),l=document.getElementById('ac-loss');
+  b.value=s.budget_eur;l.value=s.max_loss_eur;b.oninput=l.oninput=_acCap;_acCap();
+  document.getElementById('ac-who').textContent='Uporabnik: '+_me.username+(_me.is_admin?' (skrbnik)':'');
+  document.getElementById('ac-admin').style.display=_me.is_admin?'':'none';
+  if(_me.is_admin)loadUsers();
+}
+async function saveSettings(){
+  const b=+document.getElementById('ac-budget').value,l=+document.getElementById('ac-loss').value;
+  const r=await _postJson('/auth/settings',{budget_eur:b,max_loss_eur:l});
+  _acMsg('ac-msg',r.ok?'Shranjeno. Predlogi poslov odslej računajo s temi zneski.':r.detail,r.ok);
+  if(r.ok&&_me)_me.settings=r.data.settings;
+}
+async function changePassword(){
+  const o=document.getElementById('ac-old').value,n=document.getElementById('ac-new').value;
+  if(n!==document.getElementById('ac-new2').value){_acMsg('ac-pmsg','Novi gesli se ne ujemata.',false);return;}
+  const r=await _postJson('/auth/password',{old:o,new:n});
+  _acMsg('ac-pmsg',r.detail||(r.ok?'Geslo je spremenjeno.':'Napaka.'),r.ok);
+  if(r.ok)['ac-old','ac-new','ac-new2'].forEach(id=>document.getElementById(id).value='');
+}
+const _US={pending:['čaka na odobritev','by'],approved:['odobren','bg'],disabled:['onemogočen','br']};
+async function loadUsers(){
+  const tb=document.getElementById('ac-users-body');
+  tb.innerHTML='<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--muted)"><span class="spin"></span>Nalagam&hellip;</td></tr>';
+  try{
+    const r=await fetch(API+'/api/admin/users');if(!r.ok)throw new Error('HTTP '+r.status);
+    const users=(await r.json()).users||[],me=_me&&_me.username;
+    tb.innerHTML=users.map((u,i)=>{
+      const[t,c]=_US[u.status]||[u.status,'bx'],nm=_attr(u.username);
+      const acts=u.username===me?'<span class="mt">tvoj račun</span>':[
+        u.status!=='approved'?`<button class="btn" onclick="userAction(${u.id},'approve','${nm}')">Odobri</button>`:'',
+        u.status==='approved'?`<button class="btn" onclick="userAction(${u.id},'disable','${nm}')">Onemogoči</button>`:'',
+        `<button class="btn" onclick="userAction(${u.id},'delete','${nm}')">Izbriši</button>`].filter(Boolean).join(' ');
+      return`<tr><td class="rn">#${i+1}</td><td><span class="tt">${nm}</span>${u.is_admin?' <span class="badge bb">skrbnik</span>':''}</td>
+        <td><span class="badge ${c}">${t}</span></td><td>${_dt(u.created_at)}</td><td>${u.last_login?_dt(u.last_login):'—'}</td>
+        <td style="white-space:nowrap">${acts}</td></tr>`;
+    }).join('')||'<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--muted)">Ni uporabnikov</td></tr>';
+  }catch(e){tb.innerHTML=`<tr><td colspan="6" style="padding:16px;color:var(--red)">Uporabnikov ni bilo mogoče naložiti — ${e.message}</td></tr>`;}
+}
+async function userAction(id,action,name){
+  if(action==='delete'&&!confirm(`Izbrišem račun ${name}? Tega ni mogoče razveljaviti.`))return;
+  if(action==='disable'&&!confirm(`Onemogočim račun ${name}? Uporabnik bo takoj odjavljen.`))return;
+  const r=await _postJson(`/api/admin/users/${id}/${action}`);
+  if(!r.ok)alert(r.detail||'Napaka.');
+  await loadUsers();
+  try{const m=await fetch(API+'/auth/me');if(m.ok)_setMe(await m.json());}catch(e){}
+}
+
+/* ═══ STOCK PAGE: TRADE IDEA (options_ideas.py) ═════════════════════════════
+   /api/vol/{ticker}/idea?view=…: single options only (a call, a put or a
+   straddle), sized with the user's settings, or "ne kupuj" with the reasons. */
+let _ideaView='auto',_ideaChart=null,_ideaReq=0;
+const IDEA_VIEWS=[['auto','Samodejno'],['up','Rast'],['down','Padec'],['move','Velik premik']];
+const STRUCT_TXT={call:'nakup calla',put:'nakup puta',straddle:'straddle (call + put)'};
+const _strike=k=>String(k).replace('.',',');
+function _legName(t,l){return`${t} ${_strike(l.strike)} ${l.right==='C'?'call':'put'} · ${fmtDateSl(l.expiry)}`;}
+function _pogodb(n){return n===1?'pogodba':n===2?'pogodbi':n===3||n===4?'pogodbe':'pogodb';}
+function _ideaHdr(){
+  return`<div class="idea-hdr"><h3>Predlog posla</h3><div class="idea-views">${IDEA_VIEWS.map(([k,l])=>
+    `<button class="opt-f${k===_ideaView?' active':''}" onclick="loadIdea('${k}')">${l}</button>`).join('')}</div></div>`;
+}
+async function loadIdea(view){
+  const t=_svTicker,box=document.getElementById('sv-idea');
+  if(!t||!box)return;
+  _ideaView=view||'auto';
+  const req=++_ideaReq;
+  if(_ideaChart){_ideaChart.destroy();_ideaChart=null;}
+  box.innerHTML=_ideaHdr()+`<div class="mt" style="padding:8px 0"><span class="spin"></span>Iščem posel za ${t}&hellip;</div>`;
+  try{
+    const r=await fetch(API+'/api/vol/'+encodeURIComponent(t)+'/idea?view='+_ideaView,{signal:AbortSignal.timeout(90000)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    if(req===_ideaReq&&_svTicker===t)renderIdea(d);
+  }catch(e){if(req===_ideaReq)box.innerHTML=_ideaHdr()+'<div class="alert ae">Predloga ni bilo mogoče pripraviti — '+e.message+'</div>';}
+}
+function _ideaFoot(r){
+  return`<div class="idea-foot">${r&&r.cap_eur?`Tvoje pravilo: en posel največ <b>${_eur(r.cap_eur)}</b> (polovica največje izgube ${_eur(r.max_loss_eur)}, `
+    +`največ 20&nbsp;% od ${_eur(r.budget_eur)}) · <a href="#account" onclick="navTo('account');return false" style="color:var(--a2)">spremeni</a><br>`:''}`
+    +`Kupujem samo posamezne opcije. Cene so z Yahooja z zamikom okoli 15 minut: pred nakupom preveri ceno v IBKR in uporabi limit naročilo. `
+    +`To je izračun po pravilih, ne investicijski nasvet.</div>`;
+}
+function renderIdea(d){
+  const box=document.getElementById('sv-idea');if(!box)return;
+  if(_ideaChart){_ideaChart.destroy();_ideaChart=null;}
+  const t=d.ticker,legs=d.legs||[],rules=d.rules||{};
+  let h=_ideaHdr();
+  if(d.verdict==='none'){
+    box.innerHTML=h+`<div class="idea-verdict none">Ni predloga</div><div class="idea-why">${d.reason||''}`
+      +`${d.view_requested==='auto'?' Če imaš svoje mnenje o delnici, izberi Rast, Padec ali Velik premik.':''}</div>`+_ideaFoot(rules);
+    return;
+  }
+  const buy=d.verdict==='buy',n=d.contracts||0;
+  const what=!legs.length?'':legs.length===2?`${n}× ${t} straddle ${_strike(legs[0].strike)} · ${fmtDateSl(legs[0].expiry)}`:`${n}× ${_legName(t,legs[0])}`;
+  h+=buy?`<div class="idea-verdict buy"><span class="badge bg" style="font-size:11px">KUPI</span><span>${what}</span>`
+      +`<span class="mt" style="font-weight:400">skupaj ${_eur(d.total_eur)} (${_usd(d.total_usd,0)})</span></div>`
+    :`<div class="idea-verdict avoid"><span class="badge br" style="font-size:11px">NE KUPUJ</span><span>${STRUCT_TXT[d.structure]||''}</span></div>`;
+  h+=`<div class="idea-why"><b>Zakaj:</b> ${d.reason||''}${!buy&&(d.reasons||[]).length?`<ul>${d.reasons.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}</div>`;
+  if(!legs.length){box.innerHTML=h+_ideaFoot(rules);return;}
+  const body=_ideaBody(d,t,legs,n);
+  box.innerHTML=h+(buy?body:`<details id="idea-det"><summary>Pogodba, ki bi jo sicer izbral</summary>${body}</details>`)+_ideaFoot(rules);
+  _ideaDraw(d);
+}
+function _ideaBody(d,t,legs,n){
+  const k=Math.max(n,1),straddle=legs.length===2;
+  const rows=legs.map(l=>`<tr><td><span class="tt">${_legName(t,l)}</span>${l.symbol?`<br><span class="mt">${_attr(l.symbol)}</span>`:''}</td>
+    <td>${_usd(l.bid)}</td><td>${_usd(l.ask)}</td><td><b>${_usd(l.mid)}</b></td><td>${_n(l.iv*100)}&nbsp;%</td>
+    <td>${_n(l.delta,2)}</td><td>${l.oi.toLocaleString('sl-SI')}</td><td>${_n(l.spread*100)}&nbsp;%</td></tr>`).join('');
+  const cards=[
+    _svCard('Vložek = največja izguba',n?_eur(d.total_eur):'—',n?`${n} × ${_eur(d.per_contract_eur)}`:`1 pogodba bi stala ${_eur(d.per_contract_eur)}`),
+    _svCard('Prelomna točka ob roku',(d.breakeven||[]).map(b=>_usd(b)).join(' / '),(d.breakeven_move||[]).map(m=>(m>=0?'+':'')+_n(m*100)+'&nbsp;%').join(' / ')+' od zdajšnje cene'),
+    _svCard('Pričakovan premik do roka','±'+_n(d.expected_move*100)+'&nbsp;%','po cenah opcij, ena standardna deviacija'),
+    _svCard('Verjetnost dobička ob roku',Math.round(d.pop*100)+'&nbsp;%','po cenah opcij'),
+    _svCard('Čas te stane',_usd(Math.abs(d.theta_day_usd)*k)+' / dan','če se cena delnice ne premakne'),
+    _svCard('Občutljivost',`kot ${Math.round(Math.abs(d.delta_shares)*k)} delnic`,straddle?'smer skoraj ne vpliva':(d.structure==='put'?'zasluži ob padcu':'zasluži ob rasti')),
+    _svCard('IV +1 točka',(d.vega_usd>=0?'+':'')+_usd(d.vega_usd*k),'sprememba vrednosti posla')];
+  const ex=(d.exit&&d.exit.text)||[],warn=d.warnings||[];
+  return`<div class="tw" style="margin-bottom:12px"><table class="t-stick"><thead><tr><th>Pogodba</th><th>Bid</th><th>Ask</th><th>Sredina</th><th>IV</th><th>Delta</th><th>Odprte</th><th>Razmik</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="idea-grid">${cards.join('')}</div>
+    <div class="idea-cols">
+      <div class="idea-box"><h4>Kako kupiš</h4><ul><li>Limit naročilo na sredino: ${legs.map(l=>`${l.right==='C'?'call':'put'} ${_usd(l.mid)}`).join(', ')}. Če se ne izvede, ceno dvigni za nekaj centov.</li>
+        <li>${n?`${n} ${_pogodb(n)}${straddle?' calla in prav toliko putov':''}`:'—'}. Ena pogodba je 100 delnic, zato cena × 100 = znesek za pogodbo.</li></ul></div>
+      <div class="idea-box"><h4>Kdaj prodaš</h4><ul>${ex.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+    </div>
+    <div class="chart-wrap" style="margin:14px 0 0"><div class="chart-title"><span>Dobiček ali izguba v € glede na ceno delnice (zdaj ${_usd(d.spot)})</span></div><div class="ch220"><canvas id="idea-chart"></canvas></div></div>
+    ${warn.length?`<div class="idea-box idea-warn"><h4>Pozor</h4><ul>${warn.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}`;
+}
+function _ideaDraw(d){
+  const cv=document.getElementById('idea-chart');if(!cv||!d.payoff)return;
+  const p=d.payoff,fx=d.eurusd||1,toE=v=>v/fx,det=document.getElementById('idea-det');
+  const draw=()=>{
+    if(_ideaChart){_ideaChart.destroy();_ideaChart=null;}
+    _ideaChart=new Chart(cv,{type:'line',data:{labels:p.prices.map(x=>x.toFixed(2)),datasets:[
+      {label:'Ob roku',data:p.expiry.map(toE),borderColor:'#60a5fa',borderWidth:1.8,pointRadius:0,tension:0,
+       fill:{target:'origin',above:'rgba(74,222,128,.10)',below:'rgba(248,113,113,.10)'}},
+      {label:`Čez ${p.halfway_days} dni`,data:p.halfway.map(toE),borderColor:'#fbbf24',borderWidth:1.2,borderDash:[5,4],pointRadius:0,tension:.2}]},
+      options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
+        plugins:{legend:{labels:{color:'#94a3b8',boxWidth:12,font:{size:10}}},
+          tooltip:{callbacks:{title:c=>'Cena delnice '+c[0].label.replace('.',',')+' $',label:c=>`${c.dataset.label}: ${Math.round(c.parsed.y).toLocaleString('sl-SI')} €`}}},
+        scales:{x:{ticks:{color:'#64748b',maxTicksLimit:7,maxRotation:0,font:{size:10},callback:function(v){return Math.round(+this.getLabelForValue(v))+' $';}},grid:{color:'rgba(255,255,255,.04)'}},
+          y:{ticks:{color:'#64748b',font:{size:10},callback:v=>Math.round(v).toLocaleString('sl-SI')+' €'},
+             grid:{color:c=>c.tick&&c.tick.value===0?'rgba(255,255,255,.28)':'rgba(255,255,255,.05)'}}}}});
+  };
+  if(det&&!det.open){det.addEventListener('toggle',()=>{if(det.open&&!_ideaChart)draw();});return;}
+  draw();
+}
+
+/* ── Options Radar: the latest daily idea per stock ── */
+function _ideaCell(o){
+  const i=o.idea;if(!i)return'<span class="mt">—</span>';
+  if(i.verdict==='buy')return`<span class="badge bg" title="${_attr(i.reason)}">${i.structure}</span>`;
+  return`<span class="badge bx" title="${_attr(i.why_not||i.reason)}">ne kupuj</span>`;
+}
+function _ideaOrd(o){const i=o.idea;return!i?null:i.verdict==='buy'?0:1;}
+
+/* ═══ DNEVNIK PREDLOGOV (/api/ideas/journal) ═══════════════════════════════ */
+const SRC_TXT={growth:'Growth Radar',sell:'Sell Radar',event:'earnings',squeeze:'stiskanje',user:'ročno'};
+function _journalLegs(legs){
+  if(!legs||!legs.length)return'—';
+  const l=legs[0];
+  return(legs.length===2?'straddle':l.right==='C'?'call':'put')+` ${_strike(l.strike)} · ${fmtDateSl(l.expiry)}`;
+}
+async function loadIdeasJournal(){
+  setMsg('ij-txt','<span class="spin"></span>Nalagam&hellip;','var(--muted)');
+  try{
+    const r=await fetch(API+'/api/ideas/journal',{signal:AbortSignal.timeout(30000)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    renderIdeasJournal(await r.json());
+  }catch(e){setMsg('ij-txt','Dnevnika ni bilo mogoče naložiti — '+e.message,'var(--red)');}
+}
+function renderIdeasJournal(d){
+  const st=d.stats,entries=d.entries||[],today=d.today||[];
+  const P=v=>v==null?'—':(v>=0?'+':'')+_n(v*100)+'&nbsp;%';
+  const empty=(n,t)=>`<tr><td colspan="${n}" style="text-align:center;padding:24px;color:var(--muted)">${t}</td></tr>`;
+  if(!st){
+    setMsg('ij-txt','Dnevnik je še prazen. Prvi predlogi nastanejo ob prvem dnevnem izračunu, vsak trgovalni dan po zaprtju borze.','var(--muted)');
+    document.getElementById('ij-stats').innerHTML='';
+    document.getElementById('ij-today-body').innerHTML=empty(7,'Še ni predlogov');
+    document.getElementById('ij-body').innerHTML=empty(9,'Dnevnik je še prazen');
+    return;
+  }
+  setMsg('ij-txt',`Zadnji izračun ${d.today_date?fmtDateSl(d.today_date):'—'} · zaprtih poslov ${st.closed} · odprtih ${st.open}`,'');
+  document.getElementById('ij-stats').innerHTML=[
+    _svCard('Zaprti posli',st.closed,st.closed?`${st.wins} v plusu`:'še nobenega'),
+    _svCard('Uspešnost',st.win_rate==null?'—':Math.round(st.win_rate*100)+'&nbsp;%','delež zaprtih poslov v plusu'),
+    _svCard('Povprečen izid',`<span class="${pCls(st.avg_pnl)}">${P(st.avg_pnl)}</span>`,'na zaprt posel'),
+    _svCard('Najboljši / najslabši',`${P(st.best)} / ${P(st.worst)}`,''),
+    _svCard('Skupaj',st.sum_usd==null?'—':`<span class="${pCls(st.sum_usd)}">${_usd(st.sum_usd,0)}</span>`,'zaprti posli, z velikostjo iz pravil'),
+    _svCard('Odprti posli',st.open,st.open_avg_pnl==null?'':'zdaj povprečno '+P(st.open_avg_pnl))].join('');
+  const buys=today.filter(x=>x.verdict==='buy'),avoid=today.length-buys.length;
+  document.getElementById('ij-today-body').innerHTML=buys.length?buys.map((x,i)=>`<tr onclick="openStockVol('${x.ticker}')">
+      <td class="rn">#${i+1}</td><td><span class="tt">${x.ticker}</span></td><td><span class="badge bg">${x.structure}</span></td>
+      <td>${_journalLegs(x.legs)}</td><td>${_usd(x.entry)}</td><td>${x.contracts||'—'}</td>
+      <td style="white-space:normal;min-width:260px;font-size:11px;color:var(--muted)">${x.reason||''}</td></tr>`).join('')
+      +(avoid?`<tr><td colspan="7" style="padding:10px 14px;color:var(--muted)">Pri ${avoid} ${avoid===1?'delnici':'delnicah'} s signalom izračun odsvetuje nakup (razloge vidiš v Options Radarju).</td></tr>`:'')
+    :empty(7,avoid?`Za zadnji dan ni predlogov za nakup; pri ${avoid} ${avoid===1?'delnici':'delnicah'} s signalom izračun odsvetuje nakup.`:'Za zadnji dan ni predlogov');
+  document.getElementById('ij-body').innerHTML=entries.length?entries.map((e,i)=>{
+    const open=e.status==='open',val=open?e.last_value:e.exit_value;
+    return`<tr onclick="openStockVol('${e.ticker}')"><td class="rn">#${i+1}</td><td><span class="tt">${e.ticker}</span></td>
+      <td>${_journalLegs(e.legs)}</td><td>${SRC_TXT[e.source]||e.source}</td><td>${fmtDateSl(e.opened)}</td><td>${_usd(e.entry)}</td>
+      <td>${val==null?'—':_usd(val)}<br><span class="mt">${open?(e.last_date?fmtDateSl(e.last_date):''):fmtDateSl(e.closed)}</span></td>
+      <td class="${pCls(e.pnl)}">${P(e.pnl)}</td>
+      <td>${open?'<span class="badge bb">odprt</span>':`<span class="badge bx">${escHtml(e.exit_reason||'zaprt')}</span>`}</td></tr>`;
+  }).join(''):empty(9,'Dnevnik je še prazen');
 }
 
 /* ── init ─────────────────────────────────────────────────────────────────── */
@@ -3582,6 +3936,7 @@ document.querySelectorAll('.btn-reset-zoom').forEach(b=>b.insertAdjacentHTML('be
   '<span class="rng"><button onclick="_setRange(this,52)">1L</button><button onclick="_setRange(this,156)">3L</button><button onclick="_setRange(this,0)">Vse</button></span>'));
 // A tap outside the open ☰ menu closes it
 document.addEventListener('click',e=>{if(!e.target.closest('.topnav'))toggleMenu(false);});
+document.addEventListener('click',e=>{const u=document.getElementById('tn-user');if(u&&!u.contains(e.target))u.classList.remove('open');});
 </script>
 
 </div>
