@@ -114,7 +114,7 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--te
 .dot.ok{background:var(--green)}.dot.err{background:var(--red)}
 .content{padding:0;flex:1}
 /* sections */
-.sec{display:none}.sec.active{display:block;padding-top:16px}
+.sec{display:none}.sec.active{display:block;padding:16px 22px 28px}
 /* cards */
 .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:13px 15px}
 .stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:11px;margin-bottom:18px}
@@ -307,7 +307,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
 </style>
 <style>
 /* ── Overview (landing page) ───────────────────────────────────────────────── */
-.ov-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;padding:0 16px 24px}
+.ov-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;padding:0 0 24px}
 .ov-head{margin-bottom:14px}
 .ov-title{font-family:'Nunito',sans-serif;font-size:22px;font-weight:800;color:var(--a2);line-height:1}
 .ov-sub{font-size:11px;color:var(--muted);margin-top:6px}
@@ -412,7 +412,7 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:768px){
   body{font-size:13px}
-  .sec.active{padding:12px 10px 0}
+  .sec.active{padding:12px 12px 24px}
   #sec-stock>.toolbar{padding:0 0 12px!important}
   .toolbar .inp{flex:1 1 150px;min-width:0;width:auto!important}
   .scanbar{flex-wrap:wrap}
@@ -620,7 +620,7 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
 
   <!-- ═══ SINGLE STOCK ═══════════════════════════════════════════════════════ -->
   <div class="sec" id="sec-stock">
-    <div class="toolbar" style="padding:0 0 14px 16px">
+    <div class="toolbar" style="padding:0 0 14px">
       <input class="inp" id="s-search" placeholder="Ticker — e.g. AAPL, SAP.DE, NVDA" style="width:260px;text-transform:uppercase" onkeydown="if(event.key==='Enter')doAnalyze()">
       <button class="btn" id="btn-analyze" onclick="doAnalyze()">&#x1F50D; Analyze</button>
       <span id="s-inline-msg" style="font-size:11px;color:var(--muted)"></span>
