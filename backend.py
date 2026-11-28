@@ -45,6 +45,7 @@ import pandas as pd
 import yfinance as yf
 import data_provider as dp
 import volatility as vol
+import indices
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -135,9 +136,6 @@ MCAP_CACHE_FILE   = "mcap_cache.json"
 MCAP_CACHE_MAX_AGE = 7 * 24 * 3600   # 7 days
 CALENDAR_MIN_MCAP  = 50_000_000_000  # $50B
 
-POSTS_FILE        = "ogm_posts.json"
-ADMIN_PASSWORD    = os.environ.get("OGM_ADMIN_PASSWORD", "ogm2026")
-
 RADAR_HISTORY_FILE = "growth_radar_history.json"
 MAX_HISTORY_WEEKS  = 52
 
@@ -150,29 +148,6 @@ CIK_CACHE_MAX_AGE = 30 * 24 * 3600  # 30 days
 
 _cik_map: dict        = {}   # ticker (upper) → zero-padded 10-digit CIK string
 _cik_map_loaded: bool = False
-
-# ─── Posts storage ────────────────────────────────────────────────────────────
-def _load_posts() -> list:
-    if Path(POSTS_FILE).exists():
-        try:
-            return json.loads(Path(POSTS_FILE).read_text(encoding="utf-8")).get("posts", [])
-        except Exception:
-            pass
-    return []
-
-def _save_posts(posts: list) -> None:
-    Path(POSTS_FILE).write_text(json.dumps({"posts": posts}, ensure_ascii=False, indent=2), encoding="utf-8")
-
-class PostIn(BaseModel):
-    password: str
-    title: str
-    content: str
-    category: str = "Analysis"
-    author: str = "OGM Team"
-    section: str = "weekly"
-
-class DeleteIn(BaseModel):
-    password: str
 
 SECTOR_ETF_MAP = {
     "Technology":             "XLK",
@@ -408,15 +383,20 @@ def _next_run_time() -> datetime:
     return t
 
 def _auto_scan_and_record():
-    """The daily job: the growth scan, then the volatility recording (volatility.py)
-    on the same thread, so the two never hit Yahoo at the same time. Recording
-    is skipped when Yahoo stopped the scan: another ~3000 calls would only dig
-    the block deeper."""
+    """The daily job, one step after the other on the same thread so they never
+    hit Yahoo at the same time: the growth scan, the volatility recording
+    (volatility.py), and about weekly the indices' median P/E (indices.py). The
+    later steps are skipped when Yahoo stopped an earlier one: more calls would
+    only dig the block deeper."""
     _run_scan(None)
     if (_cache.get("scan_error") or "").startswith("Scan stopped"):
         print("[VOL] Skipped: Yahoo stopped the growth scan")
         return
     vol.record_day(MIN_MARKET_CAP)
+    if ((vol._state.get("last") or {}).get("note") or "").startswith("stopped"):
+        print("[INDEX] Skipped: Yahoo stopped the volatility recording")
+        return
+    indices.build_pe_if_stale()
 
 
 def _scheduler_loop():
@@ -1713,6 +1693,49 @@ def scan_status():
 def vol_status():
     """Daily volatility recording: days and rows recorded so far, and the latest run."""
     return vol.status()
+
+
+@app.get("/api/vol/{ticker}")
+def vol_stock(ticker: str):
+    """Stock page, Volatilnost tab: recorded history, IV Rank, today's figures
+    live from Yahoo (~6–8 calls, cached 30 min), the signal and past earnings moves."""
+    return vol.stock_volatility(ticker, MIN_MARKET_CAP)
+
+
+_radar_cache: dict = {"key": None, "data": None}
+
+
+@app.get("/api/options/radar")
+def options_radar():
+    """Options Radar: the latest recorded volatility figures and option signal of
+    every stock, with the Growth Radar's OGM and the Sell Radar's score where a
+    stock has one. Rebuilt when the database or either scan changes."""
+    try:
+        mtime = os.path.getmtime(vol.DB_FILE)
+    except OSError:
+        mtime = None
+    key = (mtime, _cache.get("updated_at"), _sell_cache.get("updated_at"))
+    if _radar_cache["key"] == key and _radar_cache["data"] is not None:
+        return _radar_cache["data"]
+    data = vol.radar(MIN_MARKET_CAP)
+    growth = {s["ticker"]: s for s in _cache.get("stocks", []) if isinstance(s, dict)}
+    sell = {s["ticker"]: s for s in (_sell_cache.get("results") or []) if isinstance(s, dict)}
+    for r in data["rows"]:
+        g, s = growth.get(r["ticker"]), sell.get(r["ticker"])
+        r["ogm"] = g.get("ogm") if g else None
+        r["growth_status"] = g.get("status") if g else None
+        r["name"] = r["name"] or (g.get("ime") if g else None) or (s.get("ime") if s else None)
+        r["sell_score"] = s.get("score") if s else None
+        r["sell_status"] = s.get("status") if s else None
+    _radar_cache.update(key=key, data=data)
+    return data
+
+
+@app.get("/api/overview")
+def market_overview():
+    """Overview page: the four indices with 50/200-week averages, trend and the
+    members' median P/E through time (indices.py)."""
+    return indices.overview()
 
 
 @app.get("/api/scan/schedule")
@@ -4199,56 +4222,6 @@ async def api_bottom_scan_start(background_tasks: BackgroundTasks, min_score: fl
 @app.get("/api/bottom/scan")
 async def api_bottom_scan_status():
     return _bottom_cache
-
-
-# ─── Posts / Feed endpoints ───────────────────────────────────────────────────
-@app.get("/api/posts")
-async def api_get_posts():
-    return {"posts": _load_posts()}
-
-@app.post("/api/posts")
-async def api_create_post(body: PostIn):
-    if body.password != ADMIN_PASSWORD:
-        raise HTTPException(401, "Napačno geslo")
-    import uuid
-    posts = _load_posts()
-    post = {
-        "id":       str(uuid.uuid4()),
-        "title":    body.title,
-        "content":  body.content,
-        "category": body.category,
-        "author":   body.author,
-        "section":  body.section,
-        "date":     datetime.now().strftime("%Y-%m-%d"),
-    }
-    posts.insert(0, post)
-    _save_posts(posts)
-    return post
-
-@app.put("/api/posts/{post_id}")
-async def api_update_post(post_id: str, body: PostIn):
-    if body.password != ADMIN_PASSWORD:
-        raise HTTPException(401, "Napačno geslo")
-    posts = _load_posts()
-    for p in posts:
-        if p["id"] == post_id:
-            p["title"]    = body.title
-            p["content"]  = body.content
-            p["category"] = body.category
-            p["author"]   = body.author
-            p["section"]  = body.section
-            _save_posts(posts)
-            return p
-    raise HTTPException(404, "Post not found")
-
-@app.delete("/api/posts/{post_id}")
-async def api_delete_post(post_id: str, body: DeleteIn):
-    if body.password != ADMIN_PASSWORD:
-        raise HTTPException(401, "Napačno geslo")
-    posts = _load_posts()
-    posts = [p for p in posts if p["id"] != post_id]
-    _save_posts(posts)
-    return {"ok": True}
 
 
 # ─── Market overview ──────────────────────────────────────────────────────────

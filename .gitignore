@@ -89,3 +89,9 @@ vol_history.db-wal
 vol_history.db-shm
 vol_history_kopija.db
 vol_history_kopija.db.tmp
+
+# Overview page (indices.py): member lists and the weekly median P/E build
+index_members.json
+index_members.json.tmp
+index_pe.json
+index_pe.json.tmp

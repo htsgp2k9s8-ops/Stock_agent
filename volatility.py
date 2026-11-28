@@ -409,9 +409,12 @@ def upcoming_earnings(quote: dict, trade_date: date) -> tuple[date | None, bool]
 # ONE STOCK, ONE DAY
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def ticker_row(ticker: str, quote: dict, trade_date: date, r: float) -> tuple[dict | None, str]:
-    """(row for vol_daily, "") or (None, why it was skipped)."""
-    prices = dp.get_history_daily(ticker, period="2y")
+def ticker_row(ticker: str, quote: dict, trade_date: date, r: float,
+               prices: pd.DataFrame | None = None) -> tuple[dict | None, str]:
+    """(row for vol_daily, "") or (None, why it was skipped). prices: 2 years of
+    daily OHLC when the caller already has them."""
+    if prices is None:
+        prices = dp.get_history_daily(ticker, period="2y")
     if prices is None or prices.empty:
         return None, "no prices"
     if prices.index[-1].date() != trade_date:
@@ -597,6 +600,228 @@ def record_day(min_mcap: float, session: date | None = None) -> None:
             print(f"[VOL] Could not log the run: {e}")
         _state["last"] = run
         _state["running"] = False
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# READING IT BACK: the Options Radar and the stock page
+# ═══════════════════════════════════════════════════════════════════════════════
+# The signal says whether options on a stock are cheap or dear today. Once a
+# stock has IV_RANK_MIN_DAYS of recorded IV30, its IV Rank decides (where today's
+# IV sits between the year's low and high). Before that, IV30 is set against
+# realized volatility: cheap only below BOTH HV20 and HV60 (×0.9), dear only
+# above both (×1.3), so one wild or calm month alone doesn't flip it (NVDA on
+# 2026-11-27: IV30 65 % against HV20 127 % right after a crash and a rebound).
+IV_RANK_DAYS     = 365
+IV_RANK_MIN_DAYS = 60
+CHEAP_RANK, RICH_RANK   = 30, 70
+CHEAP_IV_HV, RICH_IV_HV = 0.9, 1.3
+# ...and "cheap" by IV/HV only while realized volatility isn't at a yearly
+# extreme: right after a market-wide shock (Nov 2026) HV20 sat at its yearly
+# high for most stocks and IV below it was the market pricing calmer weeks
+# ahead, not cheap options (88 "cheap" stocks, nearly all with HV pctl ~100).
+HV_EXTREME_PCTL  = 80
+SQUEEZE_PCTL     = 10      # Bollinger width in the lowest 10 % of its year
+EVENT_DAYS       = 30      # earnings within this many days are flagged
+INVERTED_RATIO   = 1.05    # IV30 over IV90 by more than this: the market prices a near event
+
+_live_cache: dict = {}     # ticker → (time, payload) for the stock page
+LIVE_TTL = 1800
+
+
+def _ro() -> sqlite3.Connection | None:
+    if not os.path.exists(DB_FILE):
+        return None
+    db = sqlite3.connect(f"file:{DB_FILE}?mode=ro", uri=True, timeout=5)
+    db.row_factory = sqlite3.Row
+    return db
+
+
+def iv_ranks(db: sqlite3.Connection, as_of: str, tickers: list[str] | None = None) -> dict[str, dict]:
+    """{ticker: {"rank", "pctl", "days", "low", "high"}} for stocks with an IV30
+    on as_of: rank 0–100 between the lowest and highest IV30 of the previous
+    IV_RANK_DAYS, pctl the share of those earlier days with a lower IV30."""
+    start = (date.fromisoformat(as_of) - timedelta(days=IV_RANK_DAYS)).isoformat()
+    q = "SELECT ticker, date, iv30 FROM vol_daily WHERE iv30 IS NOT NULL AND date > ? AND date <= ?"
+    args: list = [start, as_of]
+    if tickers:
+        q += f" AND ticker IN ({','.join('?' * len(tickers))})"
+        args += tickers
+    by: dict[str, list] = {}
+    for t, d, v in db.execute(q + " ORDER BY ticker, date", args):
+        by.setdefault(t, []).append((d, v))
+    out = {}
+    for t, pts in by.items():
+        if pts[-1][0] != as_of:
+            continue
+        vals = [v for _, v in pts]
+        cur, lo, hi, past = vals[-1], min(vals), max(vals), vals[:-1]
+        out[t] = {"rank": round((cur - lo) / (hi - lo) * 100) if hi > lo else None,
+                  "pctl": round(sum(v < cur for v in past) / len(past) * 100) if past else None,
+                  "days": len(vals), "low": round(lo, 4), "high": round(hi, 4)}
+    return out
+
+
+def option_signal(row: dict, rank: dict | None, as_of: str) -> dict:
+    """{"signal": "cheap" | "fair" | "rich" | None, "basis": "iv_rank" | "iv_hv" | None,
+    "iv_hv", "squeeze", "inverted", "event"} for one stock (see the comment above)."""
+    iv, hv20, hv60 = row.get("iv30"), row.get("hv20_cc"), row.get("hv60")
+    ed = row.get("earnings_date")
+    days_to_earnings = (date.fromisoformat(ed) - date.fromisoformat(as_of)).days if ed else None
+    out = {"signal": None, "basis": None,
+           "iv_hv": round(iv / hv20, 2) if iv and hv20 else None,
+           "squeeze": row.get("bbw20_pctl") is not None and row["bbw20_pctl"] <= SQUEEZE_PCTL,
+           "inverted": bool(iv and row.get("iv90") and iv > INVERTED_RATIO * row["iv90"]),
+           "event": days_to_earnings is not None and 0 < days_to_earnings <= EVENT_DAYS,
+           "days_to_earnings": days_to_earnings}
+    if not iv:
+        return out
+    if rank and rank.get("rank") is not None and rank["days"] >= IV_RANK_MIN_DAYS:
+        r = rank["rank"]
+        out["signal"] = "cheap" if r <= CHEAP_RANK else "rich" if r >= RICH_RANK else "fair"
+        out["basis"] = "iv_rank"
+    else:
+        realized = [v for v in (hv20, hv60) if v]
+        if realized:
+            hv_extreme = row.get("hv20_pctl") is not None and row["hv20_pctl"] >= HV_EXTREME_PCTL
+            out["signal"] = ("cheap" if iv <= CHEAP_IV_HV * min(realized) and not hv_extreme
+                             else "rich" if iv >= RICH_IV_HV * max(realized) else "fair")
+            out["basis"] = "iv_hv"
+            out["hv_extreme"] = hv_extreme
+    return out
+
+
+def _pc_ratio(puts, calls):
+    return round(puts / calls, 2) if puts is not None and calls else None
+
+
+def radar(min_mcap: float) -> dict:
+    """The latest recorded day for every stock, with IV Rank and the signal."""
+    db = _ro()
+    if db is None:
+        return {"date": None, "days_recorded": 0, "market": None, "rows": []}
+    as_of = db.execute("SELECT max(date) FROM vol_daily").fetchone()[0]
+    if as_of is None:
+        db.close()
+        return {"date": None, "days_recorded": 0, "market": None, "rows": []}
+    rows = [dict(r) for r in db.execute("SELECT * FROM vol_daily WHERE date = ?", (as_of,))]
+    ranks = iv_ranks(db, as_of)
+    market = db.execute("SELECT date, vix, vix3m, irx FROM market_daily WHERE date <= ? "
+                        "ORDER BY date DESC LIMIT 1", (as_of,)).fetchone()
+    days = db.execute("SELECT count(DISTINCT date) FROM vol_daily").fetchone()[0]
+    db.close()
+    quotes = dp.saved_universe_quotes(min_mcap)
+    out = []
+    for r in rows:
+        t, q, rank = r["ticker"], quotes.get(r["ticker"], {}), ranks.get(r["ticker"])
+        out.append({
+            "ticker": t, "name": q.get("shortName"), "mcap": q.get("marketCap"), "close": r["close"],
+            "iv30": r["iv30"], "iv90": r["iv90"], "hv10": r["hv10"], "hv20": r["hv20_cc"],
+            "hv60": r["hv60"], "hv20_pctl": r["hv20_pctl"], "bbw20_pctl": r["bbw20_pctl"],
+            "atr14_pct": r["atr14_pct"], "skew25": r["skew25"],
+            "term": round(r["iv30"] / r["iv90"], 3) if r["iv30"] and r["iv90"] else None,
+            "pc_volume": _pc_ratio(r["put_volume"], r["call_volume"]),
+            "earnings_date": r["earnings_date"], "earnings_estimated": r["earnings_estimated"],
+            "earnings_move": r["earnings_move"],
+            "iv_rank": rank["rank"] if rank else None, "iv_pctl": rank["pctl"] if rank else None,
+            "iv_days": rank["days"] if rank else 0,
+            **option_signal(r, rank, as_of),
+        })
+    return {"date": as_of, "days_recorded": days,
+            "market": dict(market) if market else None, "rows": out,
+            "rules": {"iv_rank_min_days": IV_RANK_MIN_DAYS, "cheap_rank": CHEAP_RANK,
+                      "rich_rank": RICH_RANK, "cheap_iv_hv": CHEAP_IV_HV, "rich_iv_hv": RICH_IV_HV,
+                      "hv_extreme_pctl": HV_EXTREME_PCTL,
+                      "squeeze_pctl": SQUEEZE_PCTL, "event_days": EVENT_DAYS}}
+
+
+def earnings_moves(ticker: str, prices: pd.DataFrame, n: int = 8) -> dict:
+    """How far the stock moved on its last n earnings reports, close to close
+    around the report: after the close → that day to the next; before the open
+    → the day before to that day; unknown time or during the session → the day
+    before to the day after."""
+    eps = dp.get_reported_eps(ticker, limit=min(100, n + 8))
+    close = prices["Close"].dropna()
+    days = pd.DatetimeIndex(close.index).normalize()
+    moves = []
+    for ts in reversed(eps.index):
+        d = pd.Timestamp(ts).normalize()
+        if not days[0] < d <= days[-1]:
+            continue
+        i = int(days.searchsorted(d))                  # first session on/after the report day
+        on_session = i < len(days) and days[i] == d
+        hour, minute = ts.hour, ts.minute
+        if not on_session:                             # weekend or holiday report
+            b, a = i - 1, i
+        elif hour >= 16:
+            b, a = i, i + 1
+        elif hour > 0 and (hour, minute) < (9, 30):
+            b, a = i - 1, i
+        else:
+            b, a = i - 1, i + 1
+        if b < 0 or a >= len(close):
+            continue
+        moves.append({"date": d.strftime("%Y-%m-%d"),
+                      "move": round(float(close.iloc[a] / close.iloc[b] - 1), 4)})
+        if len(moves) >= n:
+            break
+    avg = round(float(np.mean([abs(m["move"]) for m in moves])), 4) if moves else None
+    return {"moves": moves, "avg_abs_move": avg}
+
+
+def live_snapshot(ticker: str, min_mcap: float) -> dict:
+    """Today's figures straight from Yahoo for any ticker, recorded or not, with
+    2 years of daily HV20 for the chart and the past earnings moves. ~6–8 Yahoo
+    calls; cached LIVE_TTL per ticker."""
+    hit = _live_cache.get(ticker)
+    if hit and time.time() - hit[0] < LIVE_TTL:
+        return hit[1]
+    prices = dp.get_history_daily(ticker, period="2y")
+    if prices is None or prices.empty:
+        return {"error": "no prices"}
+    trade_date = prices.index[-1].date()
+    quote = dp.saved_universe_quotes(min_mcap).get(ticker)
+    if quote is None:
+        info = dp._yf_call(lambda: dp.yf.Ticker(ticker).info, default=None) or {}
+        quote = {"earningsTimestamp": info.get("earningsTimestamp"),
+                 "isEarningsDateEstimate": info.get("isEarningsDateEstimate")}
+    rate = DEFAULT_RATE
+    db = _ro()
+    if db is not None:
+        r = db.execute("SELECT irx FROM market_daily WHERE irx IS NOT NULL ORDER BY date DESC LIMIT 1").fetchone()
+        db.close()
+        if r:
+            rate = r[0] / 100
+    row, why = ticker_row(ticker, quote, trade_date, rate, prices=prices)
+    c = np.log(prices["Close"].dropna())
+    hv = (c.diff().rolling(20).std() * math.sqrt(TRADING_DAYS)).dropna()
+    payload = {"row": row, "why": why or None, "trade_date": trade_date.isoformat(),
+               "hv20_series": {"dates": [d.strftime("%Y-%m-%d") for d in hv.index],
+                               "values": [round(float(v), 4) for v in hv.values]},
+               "earnings": earnings_moves(ticker, prices)}
+    _live_cache[ticker] = (time.time(), payload)
+    return payload
+
+
+def stock_volatility(ticker: str, min_mcap: float) -> dict:
+    """The stock page's Volatilnost tab: recorded history, IV Rank, today's live
+    figures, the signal and the past earnings moves."""
+    ticker = ticker.upper()
+    rows, rank, market = [], None, []
+    db = _ro()
+    if db is not None:
+        rows = [dict(r) for r in db.execute(
+            "SELECT date, close, iv30, iv90, hv20_cc, hv20, hv60, hv20_pctl, bbw20_pctl, skew25, "
+            "earnings_date, earnings_move FROM vol_daily WHERE ticker = ? ORDER BY date", (ticker,))]
+        if rows:
+            rank = iv_ranks(db, rows[-1]["date"], [ticker]).get(ticker)
+        market = [dict(r) for r in db.execute("SELECT date, vix, vix3m FROM market_daily ORDER BY date")]
+        db.close()
+    live = live_snapshot(ticker, min_mcap)
+    now = live.get("row") or (rows[-1] if rows else None)
+    as_of = live.get("trade_date") or (rows[-1]["date"] if rows else None)
+    return {"ticker": ticker, "history": rows, "rank": rank, "market": market, "live": live,
+            "signal": option_signal(now, rank, as_of) if now and as_of else None,
+            "recorded_days": len(rows)}
 
 
 def status() -> dict:

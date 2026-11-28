@@ -475,6 +475,32 @@ def get_eps_trend(ticker: str) -> dict:
     return out
 
 
+def get_reported_eps(ticker: str, limit: int = 100) -> pd.Series:
+    """EPS per earnings report from Yahoo's earnings calendar, oldest first,
+    indexed by the report time in the exchange's time zone (tz-naive). Yahoo
+    keeps it split-adjusted (AAPL's Jan-2013 quarter shows 0.49, i.e. 13.81 / 28)
+    and mostly on the company's adjusted (non-GAAP) basis. Reports less than 30
+    days apart are one report listed twice: the later stays. Goes back to ~2002
+    for US stocks and ~2010 for DAX members. Empty Series if unavailable.
+
+    Stays on Yahoo even with USE_FMP=true: fmp.py has no EPS history."""
+    df = _yf_call(lambda: yf.Ticker(ticker.upper()).get_earnings_dates(limit=limit),
+                  timeout=25, default=None)
+    if df is None or df.empty or "Reported EPS" not in df:
+        return pd.Series(dtype=float)
+    s = pd.to_numeric(df["Reported EPS"], errors="coerce").dropna()
+    if s.empty:
+        return s
+    if getattr(s.index, "tz", None) is not None:
+        s.index = s.index.tz_localize(None)
+    s = s.sort_index()
+    keep = [True] * len(s)
+    for i in range(len(s) - 1):
+        if (s.index[i + 1] - s.index[i]).days < 30:
+            keep[i] = False
+    return s[keep]
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # CENOVNI HISTORY
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -739,14 +765,21 @@ _SCREENER_FLOOR_DIVISOR = 10
 # stocks ever on the radar and 89 well-known ADRs; only these two were missing.
 _SCREENER_GAPS = ("WDS", "ICL")                              # Woodside, ICL Group
 # Quote fields kept per stock. The screener's answer (and .info, for the gaps)
-# carries the next earnings date at no extra cost; volatility.py needs it.
-_UNIVERSE_FIELDS = ("marketCap", "earningsTimestamp", "isEarningsDateEstimate")
+# carries the next earnings date and the name at no extra cost; volatility.py
+# needs the date, the Options Radar shows the name.
+_UNIVERSE_FIELDS = ("marketCap", "earningsTimestamp", "isEarningsDateEstimate", "shortName")
 _universe_lock = threading.Lock()
 
 
 def get_ticker_universe(min_mcap: float) -> dict[str, int]:
     """{ticker: market cap} of get_universe_quotes(min_mcap), sorted by ticker."""
     return {t: q["marketCap"] for t, q in get_universe_quotes(min_mcap).items()}
+
+
+def saved_universe_quotes(min_mcap: float) -> dict[str, dict]:
+    """The last list get_universe_quotes(min_mcap) saved, without asking Yahoo."""
+    saved = _load_saved_universes().get(str(int(min_mcap)), {}).get("tickers", {})
+    return {t: q if isinstance(q, dict) else {"marketCap": q} for t, q in saved.items()}
 
 
 def get_universe_quotes(min_mcap: float) -> dict[str, dict]:
