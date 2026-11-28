@@ -284,8 +284,23 @@ def chain_metrics(calls: pd.DataFrame, puts: pd.DataFrame, spot: float, T: float
 
         return at_forward(plausible, set(c.index) | set(p.index))
 
-    atm_iv = atm(lambda k: mean([iv(k, True), iv(k, False)]))
-    atm_iv_yahoo = atm(lambda k: mean([c["impliedVolatility"].get(k), p["impliedVolatility"].get(k)]))
+    def out_of_money(value):
+        """value(k, call) from the strike's out-of-the-money side only: puts below
+        F, calls above, both within 1 % of F (as Cboe's VIX does). In-the-money
+        quotes are mostly intrinsic, so their IV swings on any stale price (on
+        2026-11-27 ACGL's 120 put sat at 30 $ against 10 $ intrinsic: IV 143 %)."""
+        def at(k):
+            if abs(k / F - 1) <= 0.01:
+                return mean([value(k, True), value(k, False)])
+            return value(k, k > F)
+        return at
+
+    def yahoo_iv(k, call):
+        q = c if call else p
+        return q["impliedVolatility"].get(k) if k in q.index else None
+
+    atm_iv = atm(out_of_money(iv))
+    atm_iv_yahoo = atm(out_of_money(lambda k, call: mean([yahoo_iv(k, call)])))
     straddle = at_forward(lambda k: float(c.at[k, "mid"] + p.at[k, "mid"]), both)
 
     def iv_at_delta(call: bool) -> float | None:
@@ -502,10 +517,14 @@ def _snapshot_copy() -> None:
         print(f"[VOL] Could not write {COPY_FILE}: {e}")
 
 
-def record_day(min_mcap: float) -> None:
+def record_day(min_mcap: float, session: date | None = None) -> None:
     """Record today's row for every stock ≥ min_mcap. Meant to run after the
     New York close on the scheduler's thread; does nothing when the market had
-    no session today. A Yahoo block stops the run; the rows written so far stay."""
+    no session today. A Yahoo block stops the run; the rows written so far stay.
+
+    session: record that past session instead (say, on a weekend after a failed
+    Friday run). Only right until the next session opens: Yahoo serves the
+    latest quotes, which until then are still that session's closing ones."""
     if _state["running"]:
         return
     _state["running"] = True
@@ -516,9 +535,10 @@ def record_day(min_mcap: float) -> None:
     try:
         with dp.patient_yahoo() as stats:
             market = market_snapshot()
-            today = datetime.now(ET).date()
+            today = session or datetime.now(ET).date()
             if market.get("date") != today:
-                summary["note"] = f"no session today ({today}, last session {market.get('date')})"
+                summary["note"] = (f"no session {'on' if session else 'today'} ({today}, "
+                                   f"last session {market.get('date')})")
                 return
             summary["date"] = today.isoformat()
             rate = market["irx"] / 100 if market.get("irx") is not None else DEFAULT_RATE
