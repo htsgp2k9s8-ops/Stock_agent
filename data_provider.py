@@ -626,6 +626,22 @@ def get_option_chains(ticker: str, choose) -> dict[str, tuple[pd.DataFrame, pd.D
     return out
 
 
+def option_chain_source(ticker: str):
+    """(expiries, fetch) for fetching chains one at a time, when which ones are
+    needed depends on the first: one request for the list now, then fetch(expiry)
+    → (calls, puts) or None, one request each. Same yf.Ticker throughout."""
+    tk = yf.Ticker(ticker.upper())
+    expiries = _yf_call(lambda: tk.options, timeout=15, default=None) or ()
+
+    def fetch(expiry: str):
+        ch = _yf_call(lambda: tk.option_chain(expiry), timeout=20, default=None)
+        if ch is None or ch.calls is None or ch.puts is None:
+            return None
+        return ch.calls, ch.puts
+
+    return list(expiries), fetch
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # LIVE CENE
 # ═══════════════════════════════════════════════════════════════════════════════

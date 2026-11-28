@@ -47,7 +47,8 @@ import data_provider as dp
 import volatility as vol
 import indices
 import auth
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+import options_ideas as ideas
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -382,18 +383,44 @@ def _next_run_time() -> datetime:
 def _auto_scan_and_record():
     """The daily job, one step after the other on the same thread so they never
     hit Yahoo at the same time: the growth scan, the volatility recording
-    (volatility.py), and about weekly the indices' median P/E (indices.py). The
-    later steps are skipped when Yahoo stopped an earlier one: more calls would
-    only dig the block deeper."""
+    (volatility.py), the options trade ideas and their journal (options_ideas.py),
+    and about weekly the indices' median P/E (indices.py). The later steps are
+    skipped when Yahoo stopped an earlier one: more calls would only dig the
+    block deeper."""
     _run_scan(None)
     if (_cache.get("scan_error") or "").startswith("Scan stopped"):
         print("[VOL] Skipped: Yahoo stopped the growth scan")
         return
     vol.record_day(MIN_MARKET_CAP)
-    if ((vol._state.get("last") or {}).get("note") or "").startswith("stopped"):
-        print("[INDEX] Skipped: Yahoo stopped the volatility recording")
+    recorded = vol._state.get("last") or {}
+    if (recorded.get("note") or "").startswith("stopped"):
+        print("[IDEAS] Skipped: Yahoo stopped the volatility recording")
+        return
+    growth, sell = _signal_maps()
+    ideas.run_daily(recorded.get("date"), MIN_MARKET_CAP, growth, sell)
+    if ((ideas._state.get("last") or {}).get("note") or "").startswith("stopped"):
+        print("[INDEX] Skipped: Yahoo stopped the trade ideas")
         return
     indices.build_pe_if_stale()
+
+
+def _signal_maps() -> tuple[dict | None, dict | None]:
+    """{ticker: status} of the Growth and the Sell Radar for the trade ideas, each
+    only while its scan is recent enough to act on: the daily growth scan within
+    4 days (a weekend and a holiday), the Sell Radar, run by hand, within 7."""
+    def age_days(ts):
+        try:
+            t = datetime.fromisoformat(str(ts).replace("Z", ""))
+        except (TypeError, ValueError):
+            return None
+        return (datetime.utcnow() - t).total_seconds() / 86400
+
+    g_age, s_age = age_days(_cache.get("updated_at")), age_days(_sell_cache.get("updated_at"))
+    growth = ({s["ticker"]: s.get("status") for s in _cache.get("stocks", []) if isinstance(s, dict)}
+              if g_age is not None and g_age <= 4 else None)
+    sell = ({s["ticker"]: s.get("status") for s in (_sell_cache.get("results") or []) if isinstance(s, dict)}
+            if s_age is not None and s_age <= 7 else None)
+    return growth, sell
 
 
 def _scheduler_loop():
@@ -1699,24 +1726,53 @@ def vol_stock(ticker: str):
     return vol.stock_volatility(ticker, MIN_MARKET_CAP)
 
 
+@app.get("/api/vol/{ticker}/idea")
+def vol_idea(ticker: str, request: Request, view: str = "auto"):
+    """Stock page, Volatilnost tab: a trade idea with single options for the
+    signals' view (view=auto) or the user's own (up, down, move), sized with the
+    user's options money and loss limit (options_ideas.py)."""
+    t = ticker.upper().strip()
+    growth, sell = _signal_maps()
+    user = getattr(request.state, "user", None) or {}
+    return ideas.idea_for(t, view, user.get("settings"), (growth or {}).get(t), (sell or {}).get(t),
+                          MIN_MARKET_CAP)
+
+
+@app.get("/api/ideas/journal")
+def ideas_journal():
+    """Dnevnik predlogov: every trade idea the daily run opened, valued daily
+    until an exit rule closed it, with the totals and the latest day's ideas."""
+    return ideas.journal()
+
+
 _radar_cache: dict = {"key": None, "data": None}
+
+
+def _db_stamp() -> tuple:
+    """Changes whenever the volatility database does: writes land in the -wal file
+    first and reach the main file only at a checkpoint."""
+    out = []
+    for f in (vol.DB_FILE, vol.DB_FILE + "-wal"):
+        try:
+            out.append(os.path.getmtime(f))
+        except OSError:
+            out.append(None)
+    return tuple(out)
 
 
 @app.get("/api/options/radar")
 def options_radar():
     """Options Radar: the latest recorded volatility figures and option signal of
-    every stock, with the Growth Radar's OGM and the Sell Radar's score where a
-    stock has one. Rebuilt when the database or either scan changes."""
-    try:
-        mtime = os.path.getmtime(vol.DB_FILE)
-    except OSError:
-        mtime = None
-    key = (mtime, _cache.get("updated_at"), _sell_cache.get("updated_at"))
+    every stock, with the Growth Radar's OGM, the Sell Radar's score and the
+    latest daily trade idea where a stock has one. Rebuilt when the database or
+    either scan changes."""
+    key = (_db_stamp(), _cache.get("updated_at"), _sell_cache.get("updated_at"))
     if _radar_cache["key"] == key and _radar_cache["data"] is not None:
         return _radar_cache["data"]
     data = vol.radar(MIN_MARKET_CAP)
     growth = {s["ticker"]: s for s in _cache.get("stocks", []) if isinstance(s, dict)}
     sell = {s["ticker"]: s for s in (_sell_cache.get("results") or []) if isinstance(s, dict)}
+    latest = ideas.latest_ideas()
     for r in data["rows"]:
         g, s = growth.get(r["ticker"]), sell.get(r["ticker"])
         r["ogm"] = g.get("ogm") if g else None
@@ -1724,6 +1780,7 @@ def options_radar():
         r["name"] = r["name"] or (g.get("ime") if g else None) or (s.get("ime") if s else None)
         r["sell_score"] = s.get("score") if s else None
         r["sell_status"] = s.get("status") if s else None
+        r["idea"] = latest.get(r["ticker"])
     _radar_cache.update(key=key, data=data)
     return data
 
