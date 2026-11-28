@@ -39,6 +39,7 @@ ATM_BAND         = 0.10   # at-the-money figures come from strikes within 10 % o
 MIN_DTE_NEAR     = 7      # an expiry closer than this is too noisy to anchor IV30
 EARNINGS_HORIZON = 45     # days ahead within which an earnings move is priced
 SKEW_DELTA       = 0.25
+WING_IV_RANGE    = (0.5, 2.5)   # a skew wing's IV within this multiple of the ATM IV, else the quote is stale
 DEFAULT_RATE     = 0.04   # only if the T-bill rate can't be fetched; moves IV by a hair
 
 _state: dict = {"running": False, "last": None}   # last = summary of the latest run in this process
@@ -304,14 +305,19 @@ def chain_metrics(calls: pd.DataFrame, puts: pd.DataFrame, spot: float, T: float
     straddle = at_forward(lambda k: float(c.at[k, "mid"] + p.at[k, "mid"]), both)
 
     def iv_at_delta(call: bool) -> float | None:
-        """IV where |delta| = SKEW_DELTA on the out-of-the-money side, walking out from F."""
+        """IV where |delta| = SKEW_DELTA on the out-of-the-money side, walking out
+        from F. Strikes whose IV is far from the ATM IV (WING_IV_RANGE) are skipped:
+        one stale wing quote made the skew absurd on 2026-11-27 (CI −190 points
+        against an ATM IV of 29 %, TMUS −71, GWW +53). No ATM IV, no skew."""
+        if not atm_iv:
+            return None
         q = c if call else p
         ks = [k for k in q.index if (k > F if call else k < F)]
         ks = ks if call else list(reversed(ks))
         prev = None
         for k in ks[:60]:
             v = iv(k, call)
-            if v is None:
+            if v is None or not WING_IV_RANGE[0] * atm_iv <= v <= WING_IV_RANGE[1] * atm_iv:
                 continue
             d = abs(forward_delta(F, k, T, v, call))
             if d <= SKEW_DELTA:
@@ -322,12 +328,15 @@ def chain_metrics(calls: pd.DataFrame, puts: pd.DataFrame, spot: float, T: float
         return None
 
     put25, call25 = iv_at_delta(False), iv_at_delta(True)
+    skew = (put25 - call25) if put25 is not None and call25 is not None else None
+    if skew is not None and abs(skew) > atm_iv:      # wings further apart than the whole ATM IV: not a real smile
+        skew = None
     return {
         "forward":      F,
         "atm_iv":       atm_iv,
         "atm_iv_yahoo": atm_iv_yahoo,
         "straddle":     straddle,
-        "skew25":       (put25 - call25) if put25 is not None and call25 is not None else None,
+        "skew25":       skew,
         "call_volume":  int(calls["volume"].fillna(0).sum()),
         "put_volume":   int(puts["volume"].fillna(0).sum()),
         "call_oi":      int(calls["openInterest"].fillna(0).sum()),
