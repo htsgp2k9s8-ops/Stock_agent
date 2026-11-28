@@ -47,11 +47,6 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--te
 .cal-tab-btn.active{color:var(--a2);background:rgba(59,130,246,.10);border-color:rgba(59,130,246,.35)}
 .cal-tab-pane{display:none}
 .cal-tab-pane.active{display:block}
-.feed-page-layout{display:flex;gap:0;min-height:calc(100vh - 58px)}
-.feed-left{flex:1;min-width:0;border-right:1px solid var(--border)}
-.feed-right{width:320px;flex-shrink:0;padding:20px 16px}
-.feed-wrap{padding:20px 24px}
-.feed-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .market-panel{position:sticky;top:70px}
 .market-panel-hdr{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);margin-bottom:12px}
 .mkt-row{display:flex;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);gap:8px}
@@ -65,24 +60,6 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--te
 .mkt-val{font-size:12px;font-weight:700;color:var(--text)}
 .mkt-chg{font-size:10px;font-weight:600}
 .mkt-up{color:#4ade80}.mkt-dn{color:#f87171}
-.feed-tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:20px}
-.feed-tab{padding:7px 18px;border:none;background:none;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color .15s,border-color .15s;white-space:nowrap}
-.feed-tab:hover{color:var(--text)}
-.feed-tab.active{color:var(--a2);border-bottom-color:var(--a2)}
-.feed-title{font-size:20px;font-weight:800;color:var(--text)}
-.feed-empty{text-align:center;padding:60px;color:var(--muted);font-size:14px}
-.post-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:24px;margin-bottom:18px}
-.post-card-top{display:flex;align-items:center;gap:10px;margin-bottom:12px}
-.post-cat{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;padding:3px 9px;border-radius:20px;background:rgba(96,165,250,.12);color:var(--a2);border:1px solid rgba(96,165,250,.2)}
-.post-meta{font-size:11px;color:var(--muted)}
-.post-title{font-size:17px;font-weight:700;color:var(--text);margin-bottom:10px;line-height:1.4}
-.post-body{font-size:13px;color:#e0e0e0;line-height:1.85;max-width:680px}
-.post-preview{font-size:13px;color:var(--muted);line-height:1.7;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
-.post-readmore{display:flex;justify-content:flex-end;margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
-.feed-modal-wrap{display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.75);overflow-y:auto;padding:32px 20px}
-.feed-modal-inner{max-width:800px;margin:0 auto;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:40px 48px;position:relative}
-.feed-modal-close{position:absolute;top:16px;right:16px;background:none;border:1px solid var(--border);border-radius:6px;color:var(--muted);cursor:pointer;width:32px;height:32px;font-size:16px;line-height:32px;text-align:center;transition:color .15s}
-.feed-modal-close:hover{color:var(--text)}
 .fin-modal-wrap{display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.75);overflow-y:auto;padding:32px 20px}
 .fin-modal-inner{max-width:900px;margin:0 auto;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:36px 44px;position:relative}
 .fin-modal-close{position:absolute;top:16px;right:16px;background:none;border:1px solid var(--border);border-radius:6px;color:var(--muted);cursor:pointer;width:32px;height:32px;font-size:16px;line-height:32px;text-align:center;transition:color .15s}
@@ -114,24 +91,6 @@ body{font-family:'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--te
 .fin-ratio-card{background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:11px 14px;text-align:center}
 .fin-ratio-label{font-size:9.5px;font-weight:700;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;margin-bottom:5px}
 .fin-ratio-val{font-size:16px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
-.post-body h2{font-size:16px;font-weight:700;color:var(--text);margin:14px 0 5px;line-height:1.3}
-.post-body h3{font-size:14px;font-weight:700;color:var(--a2);margin:10px 0 4px;line-height:1.3}
-.post-body p{margin:10px 0}
-.post-body ul,.post-body ol{padding-left:20px;margin:6px 0}
-.post-body li{margin:3px 0}
-.post-body hr{border:none;border-top:1px solid var(--border);margin:14px 0}
-.post-body strong,.post-body b{color:var(--text);font-weight:700}
-.post-body em,.post-body i{font-style:italic;color:var(--text)}
-.post-del{float:right;background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;opacity:.5}
-.post-del:hover{opacity:1;color:#f87171}
-.admin-box{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:24px}
-.admin-field{margin-bottom:14px}
-.admin-field label{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:5px}
-.admin-field input,.admin-field select,.admin-field textarea{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:8px 12px;color:var(--text);font-size:13px;font-family:inherit;box-sizing:border-box}
-.admin-field textarea{resize:vertical;min-height:220px}
-.fmt-bar{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
-.fmt-btn{padding:3px 10px;background:var(--bg);border:1px solid var(--border);border-radius:5px;color:var(--muted);cursor:pointer;font-size:11px;font-weight:700;line-height:1.8;transition:background .1s,color .1s}
-.fmt-btn:hover{background:rgba(255,255,255,.1);color:var(--text)}
 .btn-sm{padding:6px 14px;background:var(--card);border:1px solid var(--border);border-radius:7px;color:var(--muted);cursor:pointer;font-size:12px;font-weight:600;transition:background .15s,color .15s}
 .btn-sm:hover{background:rgba(255,255,255,.06);color:var(--text)}
 
@@ -347,6 +306,54 @@ tbody td{padding:6px 10px;vertical-align:middle}
 #ml-login-err{margin-top:8px;font-size:11px;color:#f87171;min-height:16px;text-align:center}
 </style>
 <style>
+/* ── Overview (landing page) ───────────────────────────────────────────────── */
+.ov-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;padding:0 16px 24px}
+.ov-head{margin-bottom:14px}
+.ov-title{font-family:'Nunito',sans-serif;font-size:22px;font-weight:800;color:var(--a2);line-height:1}
+.ov-sub{font-size:11px;color:var(--muted);margin-top:6px}
+.ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ov-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 14px 4px;min-width:0}
+.ov-card-hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.ov-name{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800;color:var(--text)}
+.ov-name .mkt-badge{width:22px;height:22px}
+.ov-last{font-size:16px;font-weight:800;text-align:right;white-space:nowrap}
+.ov-last span{font-size:11px;margin-left:6px}
+.ov-trend{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.ov-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;background:var(--border);border-radius:8px;overflow:hidden;margin-bottom:12px}
+.ov-stat{background:var(--card2);padding:7px 4px;text-align:center}
+.ov-stat>span{display:block;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px}
+.ov-stat b{font-size:12.5px;font-weight:800}
+.ov-card .chart-wrap{margin-bottom:10px;padding:10px 12px 8px}
+.ov-pe-sum{font-size:11px;color:var(--muted);line-height:1.6;margin:-2px 2px 12px}
+.ov-pe-sum b{color:var(--text)}
+.ov-note{font-size:11px;color:var(--muted);line-height:1.7;margin-top:14px;max-width:920px}
+.ov-side .market-panel{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px}
+.ch220{position:relative;height:220px}
+/* ── Options Radar ─────────────────────────────────────────────────────────── */
+.opt-f{padding:5px 12px;font-size:12px;font-weight:700;font-family:'Nunito','Segoe UI',sans-serif;color:var(--muted);cursor:pointer;border-radius:8px;border:1px solid rgba(255,255,255,.12);white-space:nowrap;background:none;transition:all .15s}
+.opt-f:hover{color:var(--text);background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.2)}
+.opt-f.active{color:var(--a2);background:rgba(59,130,246,.10);border-color:rgba(59,130,246,.35)}
+#opt-table th[data-k]{cursor:pointer}
+#opt-table th[data-k]:hover,#opt-table th.sorted{color:var(--a2)}
+.opt-flags{display:inline-flex;gap:3px;flex-wrap:wrap;margin-top:3px}
+.opt-legend{font-size:11px;color:var(--muted);line-height:1.75;max-width:1000px;margin-bottom:24px}
+.opt-legend b{color:var(--text)}
+.ob-badge{display:inline-block;margin-top:3px}
+/* ── Stock page: Volatilnost tab ───────────────────────────────────────────── */
+.sv-note{font-size:12px;line-height:1.7;color:var(--text);background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin-bottom:16px}
+.sv-note ul{margin:0;padding-left:18px}
+.sv-note li{margin:4px 0}
+.sv-small{font-size:11px;color:var(--muted);line-height:1.6;margin:-8px 2px 16px}
+@media (max-width:1300px){.ov-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1000px){.ov-layout{grid-template-columns:minmax(0,1fr)}.ov-side .market-panel{position:static}}
+@media (max-width:768px){
+  .ov-layout{padding:0 0 20px}
+  .ov-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .ov-stat>span,.ov-pe-sum,.ov-note,.opt-legend,.sv-small{font-size:11px}
+  .opt-f{min-height:40px;font-size:13px;padding:9px 12px}
+}
+</style>
+<style>
 /* ── Phones & tablets ─────────────────────────────────────────────────────────
    Everything below sits in media queries, so the desktop layout is unchanged.
    ≤900px: menu behind a ☰ button. ≤768px: one column, cards instead of wide tables,
@@ -373,22 +380,15 @@ tbody td{padding:6px 10px;vertical-align:middle}
 @media (max-width:768px){
   body{font-size:13px}
   .sec.active{padding:12px 10px 0}
-  #sec-feed.active{padding:0}
   #sec-stock>.toolbar{padding:0 0 12px!important}
   .toolbar .inp{flex:1 1 150px;min-width:0;width:auto!important}
   .scanbar{flex-wrap:wrap}
   /* one column */
   .col2{grid-template-columns:minmax(0,1fr)}
-  .feed-page-layout{flex-direction:column;min-height:0}
-  .feed-left{border-right:none}
-  .feed-right{width:auto;padding:16px 12px 24px;border-top:1px solid var(--border)}
   .market-panel{position:static}
-  .feed-wrap{padding:16px 12px}
-  .post-card{padding:16px}
-  .feed-modal-wrap,.fin-modal-wrap{padding:10px 6px}
-  .feed-modal-inner{padding:52px 16px 24px}
+  .fin-modal-wrap{padding:10px 6px}
   .fin-modal-inner{padding:52px 14px 20px}
-  .feed-modal-close,.fin-modal-close{width:40px;height:40px;line-height:40px}
+  .fin-modal-close{width:40px;height:40px;line-height:40px}
   .fin-metric-grid,.fin-metric-grid-5,.fin-bs-grid,.fin-ratio-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .kpi-bar{grid-template-columns:repeat(4,minmax(0,1fr))}
   .spc-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -449,11 +449,11 @@ tbody td{padding:6px 10px;vertical-align:middle}
   .t-cards .tt{font-size:15px}
   .t-cards .ob{min-width:0}
   /* text no smaller than ~11px (class-based labels, then inline-styled ones) */
-  thead th,.badge,.kpi-lbl,.sc-lbl,.sc-sub,.fc-lbl,.spc-lbl,.cal-day-name,.chart-title,.s-ogm-lbl,.s-hdr .sub,.scanbar,.scanbar-ts,.rn,.sr-max,.mkt-sym,.mkt-chg,.post-meta,.post-cat,.market-panel-hdr,.fin-metric-label,.fin-bs-label,.fin-ratio-label,.fin-section-hdr,.fin-est-label{font-size:11px}
+  thead th,.badge,.kpi-lbl,.sc-lbl,.sc-sub,.fc-lbl,.spc-lbl,.cal-day-name,.chart-title,.s-ogm-lbl,.s-hdr .sub,.scanbar,.scanbar-ts,.rn,.sr-max,.mkt-sym,.mkt-chg,.market-panel-hdr,.fin-metric-label,.fin-bs-label,.fin-ratio-label,.fin-section-hdr,.fin-est-label{font-size:11px}
   [style*="font-size:8"],[style*="font-size:9"],[style*="font-size:10px"],[style*="font-size:10.5px"]{font-size:11px!important}
   .tt{font-size:13.5px}
   /* fingers need ~40px */
-  .btn,.btn-sm,.tab-btn,.cal-tab-btn,.feed-tab,.cal-nav-btn,.backlog-nav-btn{min-height:40px}
+  .btn,.btn-sm,.tab-btn,.cal-tab-btn,.opt-f,.cal-nav-btn,.backlog-nav-btn{min-height:40px}
   .btn{padding:9px 14px;font-size:12.5px}
   .tab-btn,.cal-tab-btn{padding:9px 14px;font-size:13px}
   /* iOS Safari zooms into any input with text under 16px */
@@ -476,14 +476,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
     <div class="sb-logo-text"><h1>The Boring Million</h1><div class="tag">Digital Investing Platform</div></div>
   </a>
   <div class="tn-links">
-    <div class="tn-item" onclick="navToFeed('weekly')" title="Home"><span class="tn-link tn-home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span></div>
-    <div class="tn-item tn-has-dd" style="position:relative">
-      <span class="tn-link" id="tnl-feed" data-m="Feed">Feed &#9662;</span>
-      <div class="tn-dd">
-        <div class="tn-dd-item" id="tndd-technical" onclick="navToFeed('technical')">The Boring Million Secret</div>
-        <div class="tn-dd-item" id="tndd-weekly" onclick="navToFeed('weekly')">Morning Brief</div>
-      </div>
-    </div>
+    <div class="tn-item" onclick="navTo('overview')" title="Market Overview"><span class="tn-link tn-home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span></div>
     <div class="tn-item tn-has-dd">
       <span class="tn-link" id="tnl-analysis" data-m="Analysis">Analysis &#9662;</span>
       <div class="tn-dd">
@@ -492,6 +485,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
         <div class="tn-dd-item" onclick="navTo('sell')">Sell Radar</div>
         <div class="tn-dd-item" onclick="navTo('dividends')">Dividend Capture</div>
         <div class="tn-dd-item" onclick="navTo('dips')">Dip Capture</div>
+        <div class="tn-dd-item" onclick="navTo('options')">Options Radar</div>
         <div class="tn-dd-item" onclick="navTo('stock')">Stock Analysis</div>
       </div>
     </div>
@@ -506,6 +500,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
     <div class="tn-item tn-has-dd">
       <span class="tn-link" id="tnl-overview" data-m="Overview">Overview &#9662;</span>
       <div class="tn-dd">
+        <div class="tn-dd-item" onclick="navTo('overview')">Market Overview</div>
         <div class="tn-dd-item" onclick="navTo('sectors')">Sectors</div>
         <div class="tn-dd-item" onclick="navTo('calendar')">Calendar</div>
       </div>
@@ -592,6 +587,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
         <button class="tab-btn"        onclick="sTab(this,'sektor')">Sektor</button>
         <button class="tab-btn"        onclick="sTab(this,'fund')">Fundamentals</button>
         <button class="tab-btn"        onclick="sTab(this,'financial');loadStockFinancials()">Financial</button>
+        <button class="tab-btn"        onclick="sTab(this,'vol');loadStockVol()">Volatilnost</button>
       </div>
       <!-- Pregled -->
       <div class="tab-pane active" id="tp-pregled">
@@ -649,6 +645,8 @@ tbody td{padding:6px 10px;vertical-align:middle}
       <div class="tab-pane" id="tp-financial">
         <div id="fin-content"><div style="color:var(--muted);font-size:13px;padding:20px 0">Klikni "Financial" za nalaganje podatkov.</div></div>
       </div>
+      <!-- Volatilnost (volatility.py: recorded IV, live chain figures, earnings moves) -->
+      <div class="tab-pane" id="tp-vol"><div id="sv-body"></div></div>
     </div><!-- /s-result -->
   </div>
 
@@ -813,6 +811,28 @@ tbody td{padding:6px 10px;vertical-align:middle}
     </table></div>
   </div>
 
+<!-- ═══ OPTIONS RADAR ═════════════════════════════════════════════════════ -->
+  <div class="sec" id="sec-options">
+    <div class="scanbar"><span id="opt-txt">Nalagam&hellip;</span><span id="opt-mkt" class="scanbar-ts"></span></div>
+    <div class="toolbar" id="opt-filters">
+      <button class="opt-f active" data-f="all">Vse</button>
+      <button class="opt-f" data-f="cheap">Poceni</button>
+      <button class="opt-f" data-f="setup">Poceni + stiskanje</button>
+      <button class="opt-f" data-f="rich">Drago</button>
+      <button class="opt-f" data-f="earn">Earnings &le; 14 dni</button>
+      <button class="opt-f" data-f="growth">Growth Radar</button>
+      <button class="opt-f" data-f="sell">Sell Radar</button>
+      <input class="inp" id="opt-search" placeholder="Ticker ali ime" oninput="renderOptions()" style="width:170px">
+      <span id="opt-cnt" style="color:var(--muted);font-size:11px"></span>
+    </div>
+    <div class="tw"><table class="t-rank" id="opt-table">
+      <thead><tr><th>#</th><th data-k="ticker">Ticker</th><th data-k="signal">Signal</th><th data-k="iv30">IV30</th><th data-k="iv_rank">IV Rank</th><th data-k="iv_hv">IV/HV</th><th data-k="hv20">HV20</th><th data-k="hv20_pctl">HV pctl</th><th data-k="bbw20_pctl">Stiskanje</th><th data-k="term">IV30/IV90</th><th data-k="skew25">Skew</th><th data-k="days_to_earnings">Earnings</th><th data-k="ogm">OGM</th><th data-k="close">Cena</th></tr></thead>
+      <tbody id="opt-tbody"><tr><td colspan="14" style="text-align:center;padding:30px;color:var(--muted)">Nalagam&hellip;</td></tr></tbody>
+    </table></div>
+    <div class="opt-legend"><b>Signal</b> pove, ali so opcije na delnico poceni ali drage. Ko ima delnica vsaj 60 dni posnete zgodovine, odloča <b>IV Rank</b> (0 = najnižja IV v zadnjem letu, 100 = najvišja): do 30 poceni, od 70 drago. Pred tem se IV30 primerja z dejansko volatilnostjo: poceni, če je pod 0,9&times; HV20 <i>in</i> HV60, drago, če je nad 1,3&times; obeh. Ko je dejanska volatilnost na letnem vrhu (HV pctl 80 ali več, na primer takoj po padcu trga), se »poceni« po tem merilu ne prikaže: IV pod HV takrat pomeni, da trg pričakuje mirnejše tedne, ne poceni opcij. Oznaka <b>stisk</b> pomeni stiskanje, <b>IV30&gt;IV90</b> bližnji dogodek, <b>E</b> earnings v 30 dneh.<br>
+    <b>IV30</b> je pričakovana letna volatilnost za 30 dni (ATM, iz cen opcij). <b>IV/HV</b> je IV30 deljena z dejansko 20-dnevno volatilnostjo. <b>HV pctl</b> pove, kje je HV20 glede na zadnje leto. <b>Stiskanje</b> je percentil širine Bollingerjevih pasov: do 10 pomeni stiskanje, ki mu pogosto sledi večji premik. <b>IV30/IV90</b> nad 1,05 pomeni, da trg pričakuje bližnji dogodek. <b>Skew</b> je IV 25-delta puta minus IV 25-delta calla v točkah: višji pomeni dražje pute. <b>Earnings</b> prikaže datum (* = ocena) in pričakovani premik iz ATM straddla prve zapadlosti po objavi. Klik na vrstico odpre analizo delnice z zavihkom Volatilnost. Podatki se posnamejo vsak trgovalni dan po zaprtju borze. To ni finančni nasvet.</div>
+  </div>
+
   <!-- ═══ SECTORS ════════════════════════════════════════════════════════════ -->
   <div class="sec" id="sec-sectors">
     <div id="sec-sector-detail" style="display:none"><div class="sector-hdr" id="sec-sector-hdr"></div></div>
@@ -954,87 +974,27 @@ tbody td{padding:6px 10px;vertical-align:middle}
     </div>
   </div>
 
-<!-- FEED -->
-  <div class="sec active" id="sec-feed">
-    <div class="feed-page-layout">
-      <!-- LEFT: articles -->
-      <div class="feed-left">
-        <div class="feed-wrap">
-          <div class="feed-header">
-            <div id="feed-section-label" style="font-family:'Nunito',sans-serif;font-size:22px;font-weight:800;color:var(--a2);letter-spacing:.1px;line-height:1">Morning Brief</div>
-            <button class="btn-sm" onclick="navTo('admin')" style="font-size:11px;padding:5px 12px;opacity:.5" title="Admin">&#9881;</button>
-          </div>
-          <div id="feed-posts"><div class="feed-empty">&#128240; Ni objav.</div></div>
+<!-- ═══ OVERVIEW ═══════════════════════════════════════════════════════════ -->
+  <div class="sec active" id="sec-overview">
+    <div class="ov-layout">
+      <div class="ov-main">
+        <div class="ov-head">
+          <div class="ov-title">Market Overview</div>
+          <div class="ov-sub" id="ov-sub">Nalagam&hellip;</div>
         </div>
+        <div id="ov-msg"></div>
+        <div class="ov-grid" id="ov-grid"></div>
+        <div class="ov-note"><b>Kako brati.</b> Grafi so tedenski od leta 2010. Rumena črtkana črta je 50-tedensko, rdeča 200-tedensko drseče povprečje. Indeks nad obema in 50w nad 200w pomeni rastoč trend. <b>Mediana P/E</b> je srednja vrednost razmerja cena / dobiček zadnjih 12 mesecev med <i>današnjimi</i> člani indeksa (Yahoojev poročani, večinoma prilagojeni EPS). Člani z izgubo štejejo izven mediane. Ker so za vso zgodovino uporabljeni današnji člani, podjetja, ki so indeks zapustila, v preteklosti manjkajo. Mediana je zato bolj primerna za primerjavo s samo seboj kot za točno vrednost. Izračun se osveži enkrat tedensko.</div>
       </div>
-      <!-- RIGHT: market overview -->
-      <div class="feed-right">
+      <div class="ov-side">
         <div class="market-panel">
-          <div class="market-panel-hdr">Market Overview</div>
+          <div class="market-panel-hdr">Trgi danes</div>
           <div id="market-instruments">
             <div style="color:var(--muted);font-size:12px;padding:20px 0;text-align:center">Nalagam...</div>
           </div>
           <div id="market-updated" style="font-size:10px;color:var(--muted);margin-top:10px;text-align:right"></div>
         </div>
       </div>
-    </div>
-  </div>
-  <!-- ADMIN -->
-  <div class="sec" id="sec-admin">
-    <div class="feed-wrap">
-      <div class="feed-header">
-        <h2 class="feed-title">&#9881; Admin Panel</h2>
-        <button class="btn-sm" onclick="navTo('feed')" style="font-size:11px;padding:5px 12px">&#8592; Feed</button>
-      </div>
-      <div class="admin-box">
-        <div class="admin-field"><label>Geslo</label><input type="password" id="adm-pw" placeholder="Admin geslo"></div>
-        <div class="admin-field"><label>Naslov</label><input type="text" id="adm-title" placeholder="Naslov članka"></div>
-        <div class="admin-field"><label>Kategorija</label>
-          <select id="adm-cat">
-            <option>Analysis</option><option>News</option><option>Strategy</option><option>Education</option>
-          </select>
-        </div>
-        <div class="admin-field"><label>Rubrika</label>
-          <select id="adm-sec">
-            <option value="weekly">Morning Brief</option>
-            <option value="technical">The Boring Million Secret</option>
-          </select>
-        </div>
-        <div class="admin-field"><label>Avtor</label><input type="text" id="adm-author" value="OGM Team"></div>
-        <div class="admin-field">
-          <label>Vsebina</label>
-          <div class="fmt-bar">
-            <button class="fmt-btn" onclick="fmtIns('<h2>','</h2>')">H2</button>
-            <button class="fmt-btn" onclick="fmtIns('<h3>','</h3>')">H3</button>
-            <button class="fmt-btn" onclick="fmtIns('<p>','</p>')">¶ odst.</button>
-            <button class="fmt-btn" onclick="fmtIns('<strong>','</strong>')"><b>Bold</b></button>
-            <button class="fmt-btn" onclick="fmtIns('<em>','</em>')"><i>Italic</i></button>
-            <button class="fmt-btn" onclick="fmtIns('<ul>\n  <li>','</li>\n</ul>')">• Seznam</button>
-            <button class="fmt-btn" onclick="fmtIns('<li>','</li>')">• Li</button>
-            <button class="fmt-btn" onclick="fmtIns('<ol>\n  <li>','</li>\n</ol>')">1. Št.</button>
-            <button class="fmt-btn" onclick="fmtIns('<hr>','')">— Ločilo</button>
-          </div>
-          <textarea id="adm-content" rows="14" placeholder="Izberi besedilo in klikni gumb za formatiranje, ali piši HTML direktno..."></textarea>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
-          <button class="btn" id="adm-submit-btn" onclick="adminPost()">&#43; Objavi</button>
-          <button class="btn-sm" id="adm-cancel-edit" onclick="adminCancelEdit()" style="display:none">&#10005; Prekliči urejanje</button>
-        </div>
-        <div id="adm-msg" style="margin-top:10px;font-size:12px"></div>
-      </div>
-      <div style="margin-top:32px">
-        <h3 style="font-size:13px;font-weight:700;color:var(--muted);margin-bottom:12px">OBJAVLJENI ČLANKI</h3>
-        <div id="adm-posts-list"></div>
-      </div>
-    </div>
-  </div>
-  <!-- FEED MODAL -->
-  <div class="feed-modal-wrap" id="feed-modal" onclick="if(event.target===this)closeFeedModal()">
-    <div class="feed-modal-inner">
-      <button class="feed-modal-close" onclick="closeFeedModal()">&#10005;</button>
-      <div id="feed-modal-meta" style="display:flex;align-items:center;gap:10px;margin-bottom:14px"></div>
-      <h2 id="feed-modal-title" style="font-size:22px;font-weight:800;color:var(--text);margin-bottom:24px;line-height:1.3"></h2>
-      <div id="feed-modal-body" class="post-body" style="font-size:14px;line-height:1.9"></div>
     </div>
   </div>
   <!-- FINANCIAL QUARTER MODAL -->
@@ -1133,7 +1093,6 @@ const API = (location.hostname === 'localhost' || location.hostname === '127.0.0
 let _scanPoll=null,_wlPoll=null,_sellPoll=null,_bottomPoll=null;
 let _sChart=null,_sOgmChart=null,_sLetniChart=null,_sSezonChart=null,_sSectorChart=null;
 let _portGrowthChart=null,_portDonutChart=null;
-let _editId=null,_adminPosts=[],_allFeedPosts=[],_feedSection='weekly';
 let _secBarChart=null,_secSSBarChart=null;
 let _bottomPriceChart=null,_bottomRsiChart=null;
 let _allSectors={};
@@ -1196,9 +1155,9 @@ function clearMsg(id){const el=document.getElementById(id);if(!el)return;el.inne
 function setMsg(id,html,col){const el=document.getElementById(id);if(!el)return;el.style.color=col||'';el.innerHTML=html}
 
 /* ── navigation ──────────────────────────────────────────────────────────── */
-const NAV_T={scanner:'Growth Radar',stock:'Single Stock',portfolio:'Boring Million Portfolio',watchlist:'Watchlist',sell:'Sell Radar',sectors:'Sectors',calendar:'Calendar',bottom:'Correction Finder'};
-const NAV_L={scanner:loadScanner,stock:()=>{},feed:loadFeed,admin:()=>loadAdminPosts(''),myportfolio:()=>{},portfolio:loadPortfolio,watchlist:loadWatchlist,sell:loadSell,bottom:loadBottomOnNav,dividends:loadDividends,dips:loadDips,sectors:loadSectors,calendar:loadCalendar};
-const NAV_GROUP={feed:"feed",admin:"feed",scanner:"analysis",bottom:"analysis",sell:"analysis",dividends:"analysis",dips:"analysis",stock:"analysis",portfolio:"portfolio",myportfolio:"portfolio",watchlist:"portfolio",sectors:"overview",calendar:"overview","cal-earnings":"overview","cal-economic":"overview","cal-dividends":"overview"};
+const NAV_T={overview:'Market Overview',options:'Options Radar',scanner:'Growth Radar',stock:'Single Stock',portfolio:'Boring Million Portfolio',watchlist:'Watchlist',sell:'Sell Radar',sectors:'Sectors',calendar:'Calendar',bottom:'Correction Finder'};
+const NAV_L={scanner:loadScanner,stock:()=>{},overview:loadOverview,options:loadOptions,myportfolio:()=>{},portfolio:loadPortfolio,watchlist:loadWatchlist,sell:loadSell,bottom:loadBottomOnNav,dividends:loadDividends,dips:loadDips,sectors:loadSectors,calendar:loadCalendar};
+const NAV_GROUP={overview:"overview",options:"analysis",scanner:"analysis",bottom:"analysis",sell:"analysis",dividends:"analysis",dips:"analysis",stock:"analysis",portfolio:"portfolio",myportfolio:"portfolio",watchlist:"portfolio",sectors:"overview",calendar:"overview","cal-earnings":"overview","cal-economic":"overview","cal-dividends":"overview"};
 function toggleMenu(open){
   // ☰ menu on narrow screens: the links show only while the nav has .menu-open
   document.querySelector('.topnav').classList.toggle('menu-open',open);
@@ -1228,26 +1187,7 @@ function navTo(id){
 }
 function nav(el){navTo(el.dataset.sec);}
 
-// ── Feed & Admin ──────────────────────────────────────────────────────────────
-function fmtIns(before,after){
-  const ta=document.getElementById('adm-content');
-  const s=ta.selectionStart,e=ta.selectionEnd,sel=ta.value.substring(s,e);
-  ta.value=ta.value.substring(0,s)+before+sel+after+ta.value.substring(e);
-  ta.selectionStart=s+before.length;ta.selectionEnd=s+before.length+sel.length;ta.focus();
-}
-async function loadFeed(){
-  const el=document.getElementById('feed-posts');
-  if(!el)return;
-  el.innerHTML='<div class="feed-empty">Nalagam...</div>';
-  try{
-    const r=await fetch(API+'/api/posts');
-    const data=await r.json();
-    _allFeedPosts=data.posts||[];
-    renderFeedPosts(_allFeedPosts.filter(p=>(p.section||'weekly')===_feedSection));
-  }catch(e){el.innerHTML='<div class="feed-empty">Napaka pri nalaganju.</div>';}
-  loadMarkets();
-}
-
+// ── Market instruments (Overview side panel) ───────────────────────────────────
 const _mktSparkCharts={};
 async function loadMarkets(){
   const el=document.getElementById('market-instruments');
@@ -1327,145 +1267,7 @@ function fmtMktPrice(price,symbol){
   if(price>=10)return '$'+price.toFixed(2);
   return '$'+price.toFixed(3);
 }
-const FEED_LABELS={weekly:'Morning Brief',technical:'The Boring Million Secret'};
-function _renderFeedLabel(section){
-  const lbl=document.getElementById('feed-section-label');
-  if(!lbl)return;
-  if(section==='technical'){
-    lbl.style.cssText='font-size:28px;font-weight:800;display:flex;align-items:center;gap:10px;letter-spacing:0;margin-bottom:2px';
-    lbl.innerHTML=
-      '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="url(#glock)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><defs><linearGradient id="glock" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#f6c90e"/><stop offset="100%" stop-color="#e8840a"/></linearGradient></defs><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'+
-      '<span style="background:linear-gradient(135deg,#f6c90e 0%,#e8840a 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">The Boring Million Secret</span>';
-  }else{
-    lbl.style.cssText="font-family:'Nunito',sans-serif;font-size:22px;font-weight:800;color:var(--a2);letter-spacing:.1px;line-height:1";
-    lbl.textContent=FEED_LABELS[section]||'';
-  }
-}
-function navToFeed(section){
-  _feedSection=section||'weekly';
-  // Update dropdown active state
-  document.querySelectorAll('[id^="tndd-"]').forEach(el=>el.classList.remove('active'));
-  const dd=document.getElementById('tndd-'+_feedSection);
-  if(dd)dd.classList.add('active');
-  // Update label inside feed
-  _renderFeedLabel(_feedSection);
-  history.replaceState(null,'','#feed-'+_feedSection);
-  navTo('feed');
-}
-let _feedPostsForModal=[];
-function extractPreview(html){
-  const tmp=document.createElement('div');tmp.innerHTML=html;
-  return(tmp.textContent||tmp.innerText||'').trim();
-}
-function renderFeedPosts(posts){
-  const el=document.getElementById('feed-posts');
-  if(!el)return;
-  if(!posts.length){el.innerHTML='<div class="feed-empty">&#128240; Ni objav še.</div>';return;}
-  _feedPostsForModal=posts;
-  el.innerHTML=posts.map((p,i)=>`
-    <div class="post-card">
-      <div class="post-card-top">
-        <span class="post-cat">${p.category}</span>
-        <span class="post-meta">${p.author} &middot; ${p.date}</span>
-      </div>
-      <div class="post-title">${p.title}</div>
-      <div class="post-preview">${extractPreview(p.content)}</div>
-      <div class="post-readmore">
-        <button class="btn-sm" onclick="openFeedModal(${i})" style="font-size:11px">Read more &rarr;</button>
-      </div>
-    </div>`).join('');
-}
-function openFeedModal(i){
-  const p=_feedPostsForModal[i];if(!p)return;
-  document.getElementById('feed-modal-meta').innerHTML=`<span class="post-cat">${p.category}</span><span class="post-meta">${p.author} &middot; ${p.date}</span>`;
-  document.getElementById('feed-modal-title').textContent=p.title;
-  document.getElementById('feed-modal-body').innerHTML=p.content;
-  document.getElementById('feed-modal').style.display='block';
-  document.body.style.overflow='hidden';
-}
-function closeFeedModal(){
-  document.getElementById('feed-modal').style.display='none';
-  document.body.style.overflow='';
-}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeFeedModal();closeFinModal();}});
-function autoParas(raw){
-  // Convert plain-text paragraphs (separated by blank lines) to <p> tags.
-  // Lines that are already HTML tags are left as-is.
-  return raw.split(/\n{2,}/).map(block=>{
-    block=block.trim();
-    if(!block)return'';
-    if(/^<[a-z]/i.test(block))return block; // already HTML
-    return'<p>'+block.replace(/\n/g,'<br>')+'</p>';
-  }).filter(Boolean).join('\n');
-}
-
-async function adminPost(){
-  const pw=document.getElementById('adm-pw').value;
-  const title=document.getElementById('adm-title').value.trim();
-  const content=autoParas(document.getElementById('adm-content').value.trim());
-  const category=document.getElementById('adm-cat').value;
-  const author=document.getElementById('adm-author').value.trim()||'OGM Team';
-  const section=document.getElementById('adm-sec').value;
-  const msg=document.getElementById('adm-msg');
-  if(!title||!content){msg.style.color='#f87171';msg.textContent='Vnesi naslov in vsebino.';return;}
-  msg.style.color='var(--muted)';msg.textContent=_editId?'Posodabljam...':'Objavljam...';
-  try{
-    const url=_editId?API+'/api/posts/'+_editId:API+'/api/posts';
-    const method=_editId?'PUT':'POST';
-    const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({password:pw,title,content,category,author,section})});
-    if(r.status===401){msg.style.color='#f87171';msg.textContent='Napačno geslo.';return;}
-    if(!r.ok)throw new Error();
-    msg.style.color='#4ade80';msg.textContent=_editId?'Posodobljeno!':'Objavljeno!';
-    adminCancelEdit();
-    loadAdminPosts(pw);
-  }catch(e){msg.style.color='#f87171';msg.textContent='Napaka.';}
-}
-async function loadAdminPosts(pw){
-  const r=await fetch(API+'/api/posts');
-  const data=await r.json();
-  _adminPosts=data.posts||[];
-  const el=document.getElementById('adm-posts-list');
-  if(!_adminPosts.length){el.innerHTML='<div style="color:var(--muted);font-size:13px">Ni objav.</div>';return;}
-  el.innerHTML=_adminPosts.map((p,i)=>`
-    <div class="post-card" style="position:relative">
-      <div style="float:right;display:flex;gap:6px;margin-left:8px">
-        <button class="btn-sm" onclick="adminEditById(${i})" style="font-size:11px">&#9998; Uredi</button>
-        <button class="post-del" onclick="adminDelete('${p.id}')">&#10005;</button>
-      </div>
-      <div class="post-card-top"><span class="post-cat">${p.category}</span><span class="post-meta">${p.date}</span></div>
-      <div class="post-title">${p.title}</div>
-    </div>`).join('');
-}
-function adminEditById(i){
-  const p=_adminPosts[i];if(!p)return;
-  _editId=p.id;
-  document.getElementById('adm-title').value=p.title;
-  document.getElementById('adm-cat').value=p.category;
-  document.getElementById('adm-sec').value=p.section||'weekly';
-  document.getElementById('adm-author').value=p.author||'OGM Team';
-  document.getElementById('adm-content').value=p.content;
-  document.getElementById('adm-submit-btn').innerHTML='&#9998; Posodobi';
-  document.getElementById('adm-cancel-edit').style.display='';
-  document.getElementById('adm-pw').scrollIntoView({behavior:'smooth',block:'center'});
-}
-function adminCancelEdit(){
-  _editId=null;
-  document.getElementById('adm-title').value='';
-  document.getElementById('adm-content').value='';
-  document.getElementById('adm-sec').value='weekly';
-  document.getElementById('adm-submit-btn').innerHTML='&#43; Objavi';
-  document.getElementById('adm-cancel-edit').style.display='none';
-  document.getElementById('adm-msg').textContent='';
-}
-async function adminDelete(id){
-  const pw=document.getElementById('adm-pw').value;
-  if(!confirm('Izbriši objavo?'))return;
-  const r=await fetch(API+'/api/posts/'+id,{method:'DELETE',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({password:pw})});
-  if(r.status===401){alert('Napačno geslo.');return;}
-  loadAdminPosts(pw);
-}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeFinModal();});
 function openStock(ticker){
   navTo('stock');
   setTimeout(()=>{
@@ -1495,7 +1297,7 @@ async function loadScanner(){
   scanTab(document.getElementById('scan-tab-live'),'scan-tp-live');
   await pollScanStatus();
   loadSchedule();
-  try{const r=await fetch(API+'/api/results');if(!r.ok)throw 0;const d=await r.json();renderScanTable(d.stocks||[]);}
+  try{const [r]=await Promise.all([fetch(API+'/api/results'),loadOptMap()]);if(!r.ok)throw 0;const d=await r.json();renderScanTable(d.stocks||[]);}
   catch{document.getElementById('scan-tbody').innerHTML='<tr><td colspan="16" style="text-align:center;padding:30px;color:var(--muted)">No results — trigger a scan first</td></tr>';}
 }
 
@@ -1595,7 +1397,7 @@ function scanRow(s,i,badge=''){
 function renderScanTable(stocks){
   document.getElementById('scan-cnt').textContent=stocks.length?stocks.length+' stocks':'';
   if(!stocks.length){document.getElementById('scan-tbody').innerHTML='<tr><td colspan="16" style="text-align:center;padding:30px;color:var(--muted)">No results</td></tr>';return;}
-  document.getElementById('scan-tbody').innerHTML=stocks.map((s,i)=>scanRow(s,i,rankChangeBadge(s.rank_change))).join('');
+  document.getElementById('scan-tbody').innerHTML=stocks.map((s,i)=>scanRow(s,i,rankChangeBadge(s.rank_change)+optBadge(s.ticker))).join('');
 }
 async function loadSchedule(){
   try{
@@ -1655,9 +1457,15 @@ async function doAnalyze(){
       showMsg('s-msg',msg,'ae');setMsg('s-inline-msg','','');return;
     }
     _sData=await r.json();
+    _svReset();
     renderStockResult(_sData);
     document.getElementById('s-result').style.display='';
     setMsg('s-inline-msg','','');
+    if(_openVolTabAfterAnalyze){
+      _openVolTabAfterAnalyze=false;
+      const volBtn=document.querySelector('.tab-btn[onclick*="\'vol\'"]');
+      if(volBtn){sTab(volBtn,'vol');loadStockVol();}
+    }
     if(_openFinTabAfterAnalyze){
       _openFinTabAfterAnalyze=false;
       const finBtn=document.querySelector('.tab-btn[onclick*="financial"]');
@@ -2616,6 +2424,7 @@ async function loadSell(){
       if(d.results&&d.results.length){
         const mode=d.scan_mode==='market'?'Pregled trga':'Custom';
         setMsg('sell-scan-info',`${mode} · ${ts(d.updated_at)} · ${d.results.length} delnic z riziko ≥ ${d.scan_mode==='market'?'70':'0'}%`,'var(--muted)');
+        await loadOptMap();
         renderSellTable(d.results);
       }
     }
@@ -2630,7 +2439,7 @@ function renderSellTable(results){
     const col=riskColor(s.score);
     return`<tr onclick="prefillSellAnalyze('${s.ticker}')">
       <td class="rn">#${i+1}</td>
-      <td><span class="tt">${s.ticker}</span></td>
+      <td><span class="tt">${s.ticker}</span>${optBadge(s.ticker)}</td>
       <td class="mt">${s.ime||s.ticker||'—'}</td>
       <td>$${fmtd(s.cena)}</td>
       <td><div class="ob"><span class="on" style="color:${col}">${s.score.toFixed(1)}</span><div class="obg"><div class="obf" style="width:${s.score}%;background:${col}"></div></div></div></td>
@@ -3444,18 +3253,325 @@ function renderTrainStatus(d){
 
 function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
+/* ═══ OVERVIEW (landing page) ════════════════════════════════════════════════
+   /api/overview (indices.py): Nasdaq 100, S&P 500, Dow Jones 30, DAX 40 with
+   weekly closes, 50/200-week averages, trend and the members' median P/E.
+   The side panel is the market instrument list (/api/markets). */
+let _ovCharts={},_ovLoaded=0;
+function fmtDateSl(iso){if(!iso)return'—';const[y,m,d]=iso.slice(0,10).split('-');return`${+d}. ${+m}. ${y}`;}
+function _pct100(v,d=1){return v==null?'<span class="mt">—</span>':`<span class="${pCls(v)}">${sgn(v,d)}&nbsp;%</span>`;}
+function _trendCls(t){
+  if(!t)return'bx';
+  if(t.startsWith('Rastoč'))return'bg';
+  if(t.startsWith('Padajoč'))return'br';
+  if(t.startsWith('Globoka'))return'bo';
+  if(t.startsWith('Korekcija')||t.startsWith('Rast se'))return'by';
+  return'bb';
+}
+function _rngHtml(daily){
+  // range buttons for touch screens (CSS hides them on desktop): points are weeks, or days for daily charts
+  return daily?'<span class="rng"><button onclick="_setRange(this,63)">3M</button><button onclick="_setRange(this,252)">1L</button><button onclick="_setRange(this,0)">Vse</button></span>'
+    :'<span class="rng"><button onclick="_setRange(this,52)">1L</button><button onclick="_setRange(this,156)">3L</button><button onclick="_setRange(this,0)">Vse</button></span>';
+}
+async function loadOverview(){
+  loadMarkets();
+  if(_ovLoaded&&Date.now()-_ovLoaded<10*60*1000)return;
+  const sub=document.getElementById('ov-sub');
+  try{
+    const r=await fetch(API+'/api/overview',{signal:AbortSignal.timeout(90000)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    renderOverview(await r.json());
+    _ovLoaded=Date.now();
+  }catch(e){
+    showMsg('ov-msg','Pregleda indeksov ni bilo mogoče naložiti — '+e.message,'ae');
+    if(sub)sub.textContent='';
+  }
+}
+function renderOverview(d){
+  clearMsg('ov-msg');
+  const built=d.pe_built_at?fmtDateSl(d.pe_built_at):null;
+  document.getElementById('ov-sub').textContent='Tedenski grafi od 2010 · 50- in 200-tedensko drseče povprečje · mediana P/E članov '
+    +(built?'(izračun '+built+')':(d.pe_building?'se računa':'še ni izračunana'));
+  Object.values(_ovCharts).forEach(c=>{try{c.destroy();}catch(e){}});
+  _ovCharts={};
+  document.getElementById('ov-grid').innerHTML=(d.indices||[]).map(ix=>{
+    if(ix.error)return`<div class="ov-card"><div class="ov-card-hdr"><div class="ov-name">${_flag(ix.country)} ${ix.name}</div></div><div class="mt" style="padding:20px 0">Ni podatkov o cenah.</div></div>`;
+    const pe=ix.pe||{};
+    const peTxt=pe.current!=null
+      ?`Mediana P/E <b>${fmtd(pe.current,1)}</b> · zgodovinska mediana ${fmtd(pe.hist_median,1)} · višja kot v <b>${pe.pctl}&nbsp;%</b> tednov od leta ${String(pe.since).slice(0,4)} · ${pe.count} od ${pe.members} članov z dobičkom`
+      :'Mediana P/E še ni izračunana (računa se enkrat na teden po dnevnem skenu).';
+    return`<div class="ov-card">
+      <div class="ov-card-hdr"><div class="ov-name">${_flag(ix.country)} ${ix.name}</div>
+        <div class="ov-last">${Number(ix.last).toLocaleString('en-US',{maximumFractionDigits:0})}${ix.chg_1d!=null?`<span class="${pCls(ix.chg_1d)}">${sgn(ix.chg_1d,2)}&nbsp;%</span>`:''}</div></div>
+      <div class="ov-trend"><span class="badge ${_trendCls(ix.trend)}">${ix.trend}</span><span class="mt">stanje ${fmtDateSl(ix.as_of)}</span></div>
+      <div class="ov-stats">
+        <div class="ov-stat"><span>1M</span><b>${_pct100(ix.ret_1m)}</b></div>
+        <div class="ov-stat"><span>3M</span><b>${_pct100(ix.ret_3m)}</b></div>
+        <div class="ov-stat"><span>YTD</span><b>${_pct100(ix.ret_ytd)}</b></div>
+        <div class="ov-stat"><span>1L</span><b>${_pct100(ix.ret_1y)}</b></div>
+        <div class="ov-stat" title="50w MA ${ix.ma50_value!=null?Math.round(ix.ma50_value).toLocaleString('en-US'):'—'}"><span>vs 50w</span><b>${_pct100(ix.dist_ma50)}</b></div>
+        <div class="ov-stat" title="200w MA ${ix.ma200_value!=null?Math.round(ix.ma200_value).toLocaleString('en-US'):'—'}"><span>vs 200w</span><b>${_pct100(ix.dist_ma200)}</b></div>
+      </div>
+      <div class="chart-wrap"><div class="chart-title"><span>Cena · 50w MA · 200w MA</span><span>${_rngHtml()}<button class="btn-reset-zoom" id="rz-ov-${ix.key}" onclick="resetZoom(_ovCharts['${ix.key}'],'rz-ov-${ix.key}')">&#x21BA; Reset</button></span></div><div class="ch220"><canvas id="ov-c-${ix.key}" ondblclick="resetZoom(_ovCharts['${ix.key}'],'rz-ov-${ix.key}')"></canvas></div></div>
+      <div class="chart-wrap"><div class="chart-title"><span>Mediana P/E članov</span><span>${_rngHtml()}<button class="btn-reset-zoom" id="rz-ovpe-${ix.key}" onclick="resetZoom(_ovCharts['pe-${ix.key}'],'rz-ovpe-${ix.key}')">&#x21BA; Reset</button></span></div><div class="ch160"><canvas id="ov-pe-${ix.key}" ondblclick="resetZoom(_ovCharts['pe-${ix.key}'],'rz-ovpe-${ix.key}')"></canvas></div></div>
+      <div class="ov-pe-sum">${peTxt}</div>
+    </div>`;
+  }).join('');
+  (d.indices||[]).forEach(ix=>{if(!ix.error)_ovDraw(ix);});
+}
+function _lineOpts(resetId,yfmt,xfmt){
+  // xfmt shortens the date labels: the year for weekly charts, year-month for daily ones
+  return{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{display:true,labels:{color:'#94a3b8',boxWidth:12,font:{size:10}}},
+      tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y==null?'—':yfmt(c.parsed.y)}`}},
+      zoom:_zoomOpts(resetId)},
+    scales:{x:{ticks:{color:'#64748b',maxTicksLimit:8,autoSkip:true,maxRotation:0,font:{size:10},
+        callback:function(v){const l=this.getLabelForValue(v);return xfmt?xfmt(l):l;}},grid:{color:'rgba(255,255,255,.04)'}},
+      y:{ticks:{color:'#64748b',font:{size:10},callback:v=>yfmt(v)},grid:{color:'rgba(255,255,255,.05)'}}}};
+}
+function _ovDraw(ix){
+  const nf=v=>Math.round(v).toLocaleString('en-US');
+  _ovCharts[ix.key]=new Chart(document.getElementById('ov-c-'+ix.key),{type:'line',data:{labels:ix.dates,datasets:[
+    {label:ix.name,data:ix.close,borderColor:'#60a5fa',borderWidth:1.6,pointRadius:0,tension:.1},
+    {label:'50w MA',data:ix.ma50,borderColor:'#fbbf24',borderWidth:1.2,pointRadius:0,borderDash:[4,3]},
+    {label:'200w MA',data:ix.ma200,borderColor:'#f87171',borderWidth:1.2,pointRadius:0,borderDash:[7,4]}]},
+    options:_lineOpts('rz-ov-'+ix.key,nf,l=>String(l).slice(0,4))});
+  const pe=ix.pe||{},cv=document.getElementById('ov-pe-'+ix.key);
+  if(!pe.dates||!pe.dates.length){cv.parentElement.innerHTML='<div class="mt" style="padding:56px 0;text-align:center">Mediana P/E se še računa.</div>';return;}
+  _ovCharts['pe-'+ix.key]=new Chart(cv,{type:'line',data:{labels:pe.dates,datasets:[
+    {label:'Mediana P/E',data:pe.median_pe,borderColor:'#a78bfa',borderWidth:1.5,pointRadius:0,tension:.15},
+    {label:'Zgodovinska mediana',data:pe.dates.map(()=>pe.hist_median),borderColor:'rgba(148,163,184,.6)',borderWidth:1,pointRadius:0,borderDash:[5,4]}]},
+    options:_lineOpts('rz-ovpe-'+ix.key,v=>Number(v).toFixed(1),l=>String(l).slice(0,4))});
+}
+
+/* ═══ OPTIONS RADAR ══════════════════════════════════════════════════════════
+   /api/options/radar (volatility.py): the latest recorded IV/HV figures and the
+   cheap/fair/dear signal of every stock ≥ $20B. The same data puts the small
+   "opcije …" badges into the Growth Radar and Sell Radar tables. */
+let _optData=null,_optAt=0,_optFilter='all',_optSort={k:'signal',dir:1},_optBound=false;
+const SIG_TXT={cheap:'poceni',fair:'normalno',rich:'drago'},SIG_CLS={cheap:'bg',fair:'bx',rich:'br'};
+const _pctFrac=(v,d=1)=>v==null?'—':(v*100).toFixed(d)+'&nbsp;%';
+async function loadOptMap(force){
+  if(!force&&_optData&&Date.now()-_optAt<10*60*1000)return _optData;
+  try{
+    const r=await fetch(API+'/api/options/radar',{signal:AbortSignal.timeout(30000)});
+    if(!r.ok)throw 0;
+    const d=await r.json();
+    d.map=Object.fromEntries((d.rows||[]).map(x=>[x.ticker,x]));
+    _optData=d;_optAt=Date.now();
+  }catch(e){if(!_optData)_optData={rows:[],map:{}};}
+  return _optData;
+}
+function _optTitle(o){
+  const basis=o.basis==='iv_rank'?`IV Rank ${o.iv_rank}`:`IV/HV20 ${o.iv_hv!=null?o.iv_hv.toFixed(2):'—'}`;
+  return `IV30 ${o.iv30!=null?(o.iv30*100).toFixed(1)+' %':'—'} · ${basis} · HV20 ${o.hv20!=null?(o.hv20*100).toFixed(1)+' %':'—'}`
+    +(o.earnings_date?` · earnings ${fmtDateSl(o.earnings_date)}`:'');
+}
+function optBadge(t){
+  const o=_optData&&_optData.map&&_optData.map[t];
+  if(!o||!o.signal)return'';
+  return`<br><span class="badge ${SIG_CLS[o.signal]} ob-badge" title="${_optTitle(o)}">opcije ${SIG_TXT[o.signal]}</span>`;
+}
+function _optFlags(o){
+  const f=[];
+  if(o.squeeze)f.push('<span class="badge by" title="Stiskanje: širina Bollingerjevih pasov v spodnjih 10 % leta">stisk</span>');
+  if(o.inverted)f.push('<span class="badge bo" title="IV30 nad IV90: trg pričakuje bližnji dogodek">IV30&gt;IV90</span>');
+  if(o.event)f.push(`<span class="badge bb" title="Earnings čez ${o.days_to_earnings} dni">E ${o.days_to_earnings}d</span>`);
+  return f.length?'<br><span class="opt-flags">'+f.join('')+'</span>':'';
+}
+async function loadOptions(){
+  if(!_optBound){
+    _optBound=true;
+    document.querySelectorAll('#opt-filters .opt-f').forEach(b=>b.addEventListener('click',()=>{
+      _optFilter=b.dataset.f;
+      document.querySelectorAll('#opt-filters .opt-f').forEach(x=>x.classList.toggle('active',x===b));
+      renderOptions();
+    }));
+    document.querySelectorAll('#opt-table th[data-k]').forEach(th=>th.addEventListener('click',()=>{
+      const k=th.dataset.k;
+      _optSort=_optSort.k===k?{k,dir:-_optSort.dir}:{k,dir:(k==='ticker'||k==='signal'||k==='days_to_earnings')?1:-1};
+      renderOptions();
+    }));
+  }
+  setMsg('opt-txt','<span class="spin"></span>Nalagam&hellip;','var(--muted)');
+  await loadOptMap(true);
+  renderOptions();
+}
+function renderOptions(){
+  const d=_optData||{rows:[]},rows=d.rows||[];
+  if(!d.date){
+    setMsg('opt-txt','Ni še posnetih podatkov — beleženje teče vsak trgovalni dan po zaprtju borze (okoli 23:00).','var(--muted)');
+    document.getElementById('opt-tbody').innerHTML='<tr><td colspan="14" style="text-align:center;padding:30px;color:var(--muted)">Ni podatkov</td></tr>';
+    return;
+  }
+  const m=d.market||{},stress=m.vix!=null&&m.vix3m!=null&&m.vix>m.vix3m,rl=d.rules||{};
+  setMsg('opt-txt',`Podatki ${fmtDateSl(d.date)} · ${rows.length} delnic · posnetih dni: ${d.days_recorded}`
+    +(d.days_recorded<(rl.iv_rank_min_days||60)?` (IV Rank odloča po ${rl.iv_rank_min_days||60} dneh, do takrat IV proti HV)`:''),'');
+  document.getElementById('opt-mkt').innerHTML=m.vix!=null
+    ?`VIX ${fmtd(m.vix,1)} · VIX3M ${fmtd(m.vix3m,1)} <span class="badge ${stress?'br':'bg'}" title="${stress?'VIX nad VIX3M: kratkoročni strah, opcije so povsod dražje':'VIX pod VIX3M: običajna časovna struktura'}">${stress?'stres na trgu':'normalna struktura'}</span>`:'';
+  const q=(document.getElementById('opt-search').value||'').trim().toUpperCase();
+  const list=rows.filter(o=>{
+    if(q&&!(o.ticker.includes(q)||(o.name||'').toUpperCase().includes(q)))return false;
+    switch(_optFilter){
+      case'cheap':return o.signal==='cheap';
+      case'setup':return o.signal==='cheap'&&o.squeeze;
+      case'rich':return o.signal==='rich';
+      case'earn':return o.days_to_earnings!=null&&o.days_to_earnings>0&&o.days_to_earnings<=14;
+      case'growth':return o.ogm!=null;
+      case'sell':return o.sell_score!=null;
+      default:return true;
+    }
+  });
+  const ORD={cheap:0,fair:1,rich:2};
+  const val=(o,k)=>k==='signal'?(o.signal?ORD[o.signal]:null):o[k];
+  list.sort((a,b)=>{
+    const va=val(a,_optSort.k),vb=val(b,_optSort.k);
+    if(va==null&&vb==null)return 0;if(va==null)return 1;if(vb==null)return -1;
+    const c=(va<vb?-1:va>vb?1:0)*_optSort.dir;
+    return c||((a.iv_hv??9)-(b.iv_hv??9));
+  });
+  document.querySelectorAll('#opt-table th[data-k]').forEach(th=>{
+    const on=th.dataset.k===_optSort.k;
+    th.classList.toggle('sorted',on);
+    th.textContent=th.textContent.replace(/ [▲▼]$/,'')+(on?(_optSort.dir>0?' ▲':' ▼'):'');
+  });
+  document.getElementById('opt-cnt').textContent=`${list.length} od ${rows.length}`;
+  document.getElementById('opt-tbody').innerHTML=list.length?list.map((o,i)=>`<tr onclick="openStockVol('${o.ticker}')">
+    <td class="rn">#${i+1}</td>
+    <td><span class="tt">${o.ticker}</span><br><span class="mt">${(o.name||'').slice(0,24)}</span></td>
+    <td>${o.signal?`<span class="badge ${SIG_CLS[o.signal]}">${SIG_TXT[o.signal]}</span>`:'<span class="mt">—</span>'}${_optFlags(o)}</td>
+    <td>${_pctFrac(o.iv30)}</td>
+    <td>${o.iv_rank!=null?o.iv_rank:'—'}<br><span class="mt">${o.iv_days||0}&nbsp;d</span></td>
+    <td class="${o.iv_hv==null?'':o.iv_hv<0.9?'pos':o.iv_hv>1.3?'neg':''}">${o.iv_hv!=null?o.iv_hv.toFixed(2):'—'}</td>
+    <td>${_pctFrac(o.hv20)}</td>
+    <td>${o.hv20_pctl!=null?Math.round(o.hv20_pctl):'—'}</td>
+    <td class="${o.squeeze?'pos':''}">${o.bbw20_pctl!=null?Math.round(o.bbw20_pctl):'—'}</td>
+    <td class="${o.inverted?'neg':''}">${o.term!=null?o.term.toFixed(2):'—'}</td>
+    <td>${o.skew25!=null?(o.skew25*100).toFixed(1):'—'}</td>
+    <td>${o.earnings_date?`${fmtDateSl(o.earnings_date).replace(/ \d{4}$/,'')}${o.earnings_estimated?'*':''}<br><span class="mt">${o.earnings_move!=null?'±'+(o.earnings_move*100).toFixed(1)+'&nbsp;%':''}</span>`:'—'}</td>
+    <td>${o.ogm!=null?ogmBar(o.ogm):(o.sell_score!=null?`<span class="mt">sell ${o.sell_score.toFixed(0)}</span>`:'—')}</td>
+    <td>$${fmtd(o.close)}</td>
+  </tr>`).join(''):'<tr><td colspan="14" style="text-align:center;padding:30px;color:var(--muted)">Ni delnic za ta filter</td></tr>';
+}
+
+/* ═══ STOCK PAGE: VOLATILNOST TAB ═══════════════════════════════════════════
+   /api/vol/{ticker}: recorded IV history + today's figures straight from Yahoo's
+   option chain (any ticker), the signal and the past earnings moves. */
+let _svTicker=null,_svChart=null,_openVolTabAfterAnalyze=false;
+function openStockVol(t){_openVolTabAfterAnalyze=true;openStock(t);}
+function _svReset(){
+  _svTicker=null;
+  if(_svChart){_svChart.destroy();_svChart=null;}
+  const b=document.getElementById('sv-body');
+  if(b)b.innerHTML='<div class="mt" style="padding:20px 0">Opcije in volatilnost se naložijo, ko odpreš ta zavihek.</div>';
+}
+async function loadStockVol(){
+  const t=(_sData&&_sData.ticker)||document.getElementById('s-search').value.trim().toUpperCase();
+  if(!t||_svTicker===t)return;
+  _svTicker=t;
+  const body=document.getElementById('sv-body');
+  body.innerHTML='<div class="mt" style="padding:20px 0"><span class="spin"></span>Nalagam opcije in volatilnost za '+t+'&hellip;</div>';
+  try{
+    const r=await fetch(API+'/api/vol/'+encodeURIComponent(t),{signal:AbortSignal.timeout(90000)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    if(_svTicker===t)renderStockVol(d);
+  }catch(e){
+    body.innerHTML='<div class="alert ae">Volatilnosti ni bilo mogoče naložiti — '+e.message+'</div>';
+    _svTicker=null;
+  }
+}
+function _svCard(lbl,val,sub){return`<div class="sc"><div class="sc-lbl">${lbl}</div><div class="sc-val">${val}</div>${sub?`<div class="sc-sub">${sub}</div>`:''}</div>`;}
+function renderStockVol(d){
+  const body=document.getElementById('sv-body');
+  const live=d.live||{},hist=d.history||[],rank=d.rank,sig=d.signal||{};
+  const row=live.row||(hist.length?hist[hist.length-1]:null);
+  if(!row){body.innerHTML='<div class="alert aw">Za to delnico ni dovolj podatkov o cenah ('+(live.why||live.error||'ni podatkov')+').</div>';return;}
+  const P=v=>v==null?'—':(v*100).toFixed(1)+'&nbsp;%';
+  const hv20=row.hv20_cc,hv60=row.hv60,hv10=row.hv10;
+  const sigHtml=sig.signal?`<span class="badge ${SIG_CLS[sig.signal]}" style="font-size:12px">${SIG_TXT[sig.signal]}</span>`:'<span class="mt">—</span>';
+  const cards=[
+    _svCard('Opcije',sigHtml,sig.basis==='iv_rank'?'po IV Rank':sig.basis==='iv_hv'?'po IV proti HV':'brez IV'),
+    _svCard('IV30',P(row.iv30),row.iv30_yahoo!=null?'Yahoo '+P(row.iv30_yahoo):''),
+    _svCard('IV90',P(row.iv90),row.iv30&&row.iv90?'IV30/IV90 '+(row.iv30/row.iv90).toFixed(2):''),
+    _svCard('IV Rank',rank&&rank.rank!=null?rank.rank:'—',`${d.recorded_days} posnetih dni`),
+    _svCard('IV / HV20',sig.iv_hv!=null?sig.iv_hv.toFixed(2):'—','pod 1 = opcije cenejše od gibanja'),
+    _svCard('HV20 / HV60',`${P(hv20)} / ${P(hv60)}`,hv10!=null?'HV10 '+P(hv10):''),
+    _svCard('Skew 25Δ',row.skew25!=null?(row.skew25*100).toFixed(1)+' točk':'—','put minus call'),
+    _svCard('Stiskanje',row.bbw20_pctl!=null?Math.round(row.bbw20_pctl)+'. pctl':'—',sig.squeeze?'v stiskanju':'širina Bollingerjevih pasov'),
+  ];
+  const notes=[];
+  if(sig.signal){
+    const basis=sig.basis==='iv_rank'
+      ?`IV Rank ${rank.rank} (zgodovina ${d.recorded_days} dni)`
+      :`IV30 ${P(row.iv30)} proti dejanski volatilnosti HV20 ${P(hv20)} in HV60 ${P(hv60)}`;
+    const head={cheap:'Opcije so poceni',fair:'Cena opcij je običajna',rich:'Opcije so drage'}[sig.signal];
+    notes.push(`<b>${head}</b>: ${basis}. `+(sig.signal==='cheap'
+      ?'Nakup opcij je cenovno ugoden, če imaš razlog za premik (smer iz OGM ali trenda).'
+      :sig.signal==='rich'?'Kupec plača veliko za pričakovano gibanje, zato raje razmik (spread) ali počakaj.'
+      :'Cena opcij ne daje posebne prednosti ne kupcu ne prodajalcu.'));
+  }else notes.push('IV za to delnico ni na voljo: blizu trenutne cene ni dovolj likvidnih opcij.');
+  if(sig.basis==='iv_hv'&&sig.hv_extreme&&row.iv30&&hv20&&row.iv30<hv20)
+    notes.push(`Dejanska volatilnost je na letnem vrhu (HV20 ${Math.round(row.hv20_pctl)}. percentil). IV pod njo zato ne pomeni nujno poceni opcij: trg pričakuje mirnejše tedne.`);
+  if(row.iv30&&row.iv90)notes.push(sig.inverted
+    ?`IV30 (${P(row.iv30)}) je nad IV90 (${P(row.iv90)}): trg pričakuje bližnji dogodek. Daljše zapadlosti so relativno cenejše, po dogodku IV običajno pade.`
+    :`Normalna časovna struktura: IV90 ${P(row.iv90)} ni pod IV30 ${P(row.iv30)}.`);
+  if(row.skew25!=null){
+    const s=row.skew25*100;
+    if(s>=6)notes.push(`Puti so izrazito dražji od callov (skew ${s.toFixed(1)} točk). Za stavo na padec je put spread cenejši od samega puta.`);
+    else if(s<=1)notes.push(`Calli so relativno dragi (skew ${s.toFixed(1)} točk): veliko povpraševanja po stavah na rast.`);
+  }
+  if(hv10&&hv60){
+    const q=hv10/hv60;
+    if(q<0.7)notes.push(`Gibanje se umirja: HV10 ${P(hv10)} proti HV60 ${P(hv60)}.`);
+    else if(q>1.4)notes.push(`Gibanje se krepi: HV10 ${P(hv10)} proti HV60 ${P(hv60)}.`);
+  }
+  if(sig.squeeze)notes.push(`<b>Stiskanje</b>: širina Bollingerjevih pasov je v spodnjih ${Math.round(row.bbw20_pctl)} % zadnjega leta. Večji premik je pogosto blizu, in če je IV nizka, so opcije takrat najcenejše.`);
+  const em=live.earnings||{};
+  if(row.earnings_date){
+    let t=`Earnings <b>${fmtDateSl(row.earnings_date)}</b>${row.earnings_estimated?' (ocena datuma)':''}`;
+    if(row.earnings_move!=null){
+      t+=`: trg pričakuje premik ±${P(row.earnings_move)}`;
+      if(em.avg_abs_move){
+        const ratio=row.earnings_move/em.avg_abs_move;
+        t+=`, povprečje zadnjih ${em.moves.length} objav je ±${P(em.avg_abs_move)}. `
+          +(ratio<0.85?'Opcije čez objavo so poceni glede na zgodovino.':ratio>1.15?'Opcije čez objavo so drage glede na zgodovino.':'Pričakovanje je približno v skladu z zgodovino.');
+      }
+    }
+    notes.push(t);
+  }
+  const moves=(em.moves||[]).map(m=>`<tr><td>${fmtDateSl(m.date)}</td><td class="${pCls(m.move)}">${sgn(m.move*100,1)}&nbsp;%</td></tr>`).join('');
+  body.innerHTML=`<div class="stat-grid">${cards.join('')}</div>
+    <div class="sv-note"><ul>${notes.map(n=>`<li>${n}</li>`).join('')}</ul></div>
+    <div class="chart-wrap"><div class="chart-title"><span>Dejanska (HV20) in implicitna volatilnost (IV30, IV90)</span><span>${_rngHtml(true)}<button class="btn-reset-zoom" id="rz-sv" onclick="resetZoom(_svChart,'rz-sv')">&#x21BA; Reset</button></span></div><div class="ch280"><canvas id="sv-chart" ondblclick="resetZoom(_svChart,'rz-sv')"></canvas></div></div>
+    <div class="sv-small">HV20 je izračunana iz dnevnih cen za zadnji 2 leti. IV se beleži od 27. 11. 2026 dalje, zato njena črta šele raste${live.trade_date?' (današnja vrednost je z dne '+fmtDateSl(live.trade_date)+')':''}.</div>
+    ${moves?`<div class="card" style="max-width:420px;margin-bottom:18px"><div class="chart-title">Pretekli premiki ob earnings</div><table class="t-stick"><thead><tr><th>Objava</th><th>Premik</th></tr></thead><tbody>${moves}</tbody></table></div>`:''}`;
+  _svDraw(live,hist,row);
+}
+function _svDraw(live,hist,row){
+  if(_svChart){_svChart.destroy();_svChart=null;}
+  const hv=live.hv20_series||{dates:[],values:[]};
+  const hvMap=Object.fromEntries(hv.dates.map((x,i)=>[x,hv.values[i]]));
+  const iv30=Object.fromEntries(hist.map(h=>[h.date,h.iv30]));
+  const iv90=Object.fromEntries(hist.map(h=>[h.date,h.iv90]));
+  if(live.trade_date&&row.iv30!=null&&iv30[live.trade_date]==null){iv30[live.trade_date]=row.iv30;iv90[live.trade_date]=row.iv90;}
+  const labels=[...new Set([...hv.dates,...Object.keys(iv30)])].sort();
+  const few=Object.keys(iv30).length<30;
+  _svChart=new Chart(document.getElementById('sv-chart'),{type:'line',data:{labels,datasets:[
+    {label:'HV20 (dejanska)',data:labels.map(x=>hvMap[x]??null),borderColor:'#60a5fa',borderWidth:1.4,pointRadius:0,tension:.15,spanGaps:true},
+    {label:'IV30',data:labels.map(x=>iv30[x]??null),borderColor:'#a78bfa',backgroundColor:'#a78bfa',borderWidth:1.8,pointRadius:few?3:0,spanGaps:false},
+    {label:'IV90',data:labels.map(x=>iv90[x]??null),borderColor:'#fbbf24',backgroundColor:'#fbbf24',borderWidth:1.2,borderDash:[5,4],pointRadius:few?2:0,spanGaps:false}]},
+    options:_lineOpts('rz-sv',v=>(v*100).toFixed(0)+' %',l=>{const[y,m]=String(l).split('-');return`${+m}/${String(y).slice(2)}`;})});
+}
+
 /* ── init ─────────────────────────────────────────────────────────────────── */
 // Restore section from URL hash on load. Only here, once the whole script has run:
 // earlier, a section whose state is declared further down (the calendar's) failed on reload.
 (function(){
+  // old #feed… links (the Feed page is gone) land on the Overview
   const h=(location.hash||'').replace('#','');
-  const feedSubs=['feed-weekly','feed-economic','feed-technical'];
-  if(feedSubs.includes(h)){
-    navToFeed(h.replace('feed-',''));return;
-  }
-  const valid=Object.keys(NAV_GROUP).concat(['feed','calendar']);
-  if(h==='feed'){navToFeed('weekly');return;}
-  navTo(valid.includes(h)?h:'feed');
+  const valid=Object.keys(NAV_GROUP).concat(['calendar']);
+  navTo(valid.includes(h)?h:'overview');
 })();
 checkApi();setInterval(checkApi,30000);
 loadScanner();
