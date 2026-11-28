@@ -51,6 +51,8 @@ HORIZONS = {
     # Squeeze: a straddle at the money
     "squeeze": {"dte": (45, 75),   "target": 60},
 }
+ALT_HORIZON = {"medium": "long", "long": "medium"}   # no liquid contract in one: look in the other
+HORIZON_TXT = {"medium": "2–5 mesecev", "long": "4–9 mesecev"}
 EVENT_DAYS        = (1, 14)   # earnings this many days ahead allow an event straddle…
 EVENT_CHEAP_RATIO = 0.85      # …when the move priced in is at most this share of the past average
 EVENT_MIN_MOVES   = 4
@@ -632,10 +634,21 @@ def build(ticker: str, plan_: dict, row: dict | None, signal: dict | None, as_of
         return out
     rate_fx, fx_live = fx or eurusd()
     cap_usd = cap_eur * rate_fx
+    horizon_note = []
     if structure == "straddle":
         legs, why = _pick_straddle(order, fetch, cap_usd, trade_date, spot, r)
     else:
         legs, why = _pick_single(order, fetch, view, horizon, cap_usd, trade_date, spot, r)
+        alt = ALT_HORIZON.get(horizon)
+        if why == "illiquid" and alt:
+            # BKNG on 2026-11-27: every Feb-2027 call spread 11–29 %, the Jun-2027 150 call 6 %
+            alt_legs, alt_why = _pick_single(pick_expiries(expiries, trade_date, alt, ed), fetch, view, alt,
+                                             cap_usd, trade_date, spot, r)
+            if alt_legs:
+                legs, why = alt_legs, alt_why
+                horizon_note.append(f"V roku {HORIZON_TXT[horizon]} ni likvidnih pogodb, zato je izbran rok "
+                                    f"{HORIZON_TXT[alt]}.")
+                out["horizon"] = horizon = alt
     if not legs:
         out.update(verdict="avoid", reasons=avoid + [ILLIQUID])
         return out
@@ -657,7 +670,8 @@ def build(ticker: str, plan_: dict, row: dict | None, signal: dict | None, as_of
                per_contract_usd=round(per_contract, 2), per_contract_eur=round(per_contract / rate_fx, 2),
                total_usd=round(per_contract * contracts, 2), total_eur=round(per_contract * contracts / rate_fx, 2),
                exit=_exit_plan(structure, plan_.get("source"), premium, legs[0]["expiry"], earnings_at, horizon),
-               warnings=over_loss + _warnings(ticker, legs, signal, row, as_of, structure, horizon, fx_live),
+               warnings=horizon_note + over_loss + _warnings(ticker, legs, signal, row, as_of, structure, horizon,
+                                                             fx_live),
                **_metrics(legs, spot, r, contracts, structure))
     return out
 
@@ -724,10 +738,21 @@ def idea_for(ticker: str, view: str, settings: dict | None, growth_status: str |
     as_of = live.get("trade_date") or row["date"]
     signal = vol.option_signal(row, _rank(ticker), as_of)
     p = plan(view, growth_status, sell_status, row, signal, as_of, live.get("earnings"))
+    fallback = False
+    if view == "auto" and p["view"] is None:
+        # No signal: show the call the user would buy on a bullish view rather than
+        # nothing (the user's wish, 2026-11-29, for BKNG: dropped from the Growth
+        # Radar by its EPS-growth filter, still a stock they would buy calls on).
+        # The page marks it "BULLISH VIEW", not a "BUY" from the signals.
+        why_none = p["reason"]
+        p = plan("up", growth_status, sell_status, row, signal, as_of, live.get("earnings"))
+        p["reason"] = (f"{why_none} Zato to ni samodejni predlog: prikazujem nakup calla, če pričakuješ rast. "
+                       "Za drugačno mnenje izberi Bearish ali Big Move.")
+        fallback = True
     quote = dp.saved_universe_quotes(min_mcap).get(ticker)
     out = build(ticker, p, row, signal, as_of, settings, _latest_rate(), cached_source,
                 full=True, earnings_at=_earnings_at(quote, row))
-    out.update(view_requested=view, growth_status=growth_status, sell_status=sell_status)
+    out.update(view_requested=view, growth_status=growth_status, sell_status=sell_status, auto_fallback=fallback)
     return out
 
 

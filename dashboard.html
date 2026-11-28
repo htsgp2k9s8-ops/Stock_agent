@@ -353,6 +353,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
 .idea-verdict.buy{background:rgba(74,222,128,.07);border:1px solid rgba(74,222,128,.3);color:#d1fae5}
 .idea-verdict.avoid{background:rgba(248,113,113,.07);border:1px solid rgba(248,113,113,.3);color:#fee2e2}
 .idea-verdict.none{background:var(--card2);border:1px solid var(--border);color:var(--text)}
+.idea-verdict.view{background:rgba(96,165,250,.07);border:1px solid rgba(96,165,250,.3);color:#dbeafe}
 .idea-why{font-size:12px;line-height:1.65;margin-bottom:12px}
 .idea-why ul{margin:4px 0 0;padding-left:18px}
 .idea-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
@@ -3813,9 +3814,9 @@ function renderIdea(d){
       +`${d.view_requested==='auto'?' Če imaš svoje mnenje o delnici, izberi Bullish, Bearish ali Big Move.':''}</div>`+_ideaFoot(rules);
     return;
   }
-  const buy=d.verdict==='buy',n=d.contracts||0;
+  const buy=d.verdict==='buy',n=d.contracts||0,fb=!!d.auto_fallback;   // fb: no OGM signal, the bullish view shown instead
   const what=!legs.length?'':legs.length===2?`${n}× ${t} straddle ${_strike(legs[0].strike)} · ${fmtDateSl(legs[0].expiry)}`:`${n}× ${_legName(t,legs[0])}`;
-  h+=buy?`<div class="idea-verdict buy"><span class="badge bg" style="font-size:11px">BUY</span><span>${what}</span>`
+  h+=buy?`<div class="idea-verdict ${fb?'view':'buy'}"><span class="badge ${fb?'bb':'bg'}" style="font-size:11px">${fb?'BULLISH VIEW':'BUY'}</span><span>${what}</span>`
       +`<span class="mt" style="font-weight:400">total ${_eur(d.total_eur)} (${_usd(d.total_usd,0)})</span></div>`
     :`<div class="idea-verdict avoid"><span class="badge br" style="font-size:11px">DON'T BUY</span><span>${STRUCT_TXT[d.structure]||''}</span></div>`;
   h+=`<div class="idea-why"><b>Zakaj:</b> ${d.reason||''}${!buy&&(d.reasons||[]).length?`<ul>${d.reasons.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}</div>`;
