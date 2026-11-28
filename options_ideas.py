@@ -175,8 +175,12 @@ def eurusd() -> tuple[float, bool]:
 
 
 def trade_cap_eur(settings: dict) -> float:
-    """The most one trade may cost: half of the loss limit, at most 20 % of the money."""
+    """The most one trade may cost: the user's own limit (max_trade_eur, never more
+    than their money for options); without one, half of the loss limit and at most
+    20 % of the money."""
     s = {**DEFAULT_SETTINGS, **(settings or {})}
+    if s.get("max_trade_eur"):
+        return round(min(float(s["max_trade_eur"]), float(s["budget_eur"])), 2)
     return round(min(float(s["max_loss_eur"]) * TRADE_SHARE_OF_LOSS,
                      float(s["budget_eur"]) * TRADE_SHARE_OF_BUDGET), 2)
 
@@ -584,6 +588,7 @@ def build(ticker: str, plan_: dict, row: dict | None, signal: dict | None, as_of
            "signal": signal, "verdict": "none", "reasons": [], "structure": None, "legs": [], "contracts": 0,
            "earnings_at": earnings_at,
            "rules": {"budget_eur": settings["budget_eur"], "max_loss_eur": settings["max_loss_eur"],
+                     "max_trade_eur": settings.get("max_trade_eur"),
                      "cap_eur": cap_eur, "share_of_loss": TRADE_SHARE_OF_LOSS,
                      "share_of_budget": TRADE_SHARE_OF_BUDGET, "max_spread": MAX_SPREAD, "min_oi": MIN_OI,
                      "min_oi_long": MIN_OI_LONG}}
@@ -641,12 +646,18 @@ def build(ticker: str, plan_: dict, row: dict | None, signal: dict | None, as_of
         contracts = 0
         avoid.append(f"Najcenejša primerna pogodba stane {_eur(per_contract / rate_fx)}, tvoje pravilo pa dovoli "
                      f"največ {_eur(cap_eur)} na posel. Za ta proračun je ta delnica predraga.")
+    total_eur = per_contract * contracts / rate_fx
+    over_loss = []
+    if contracts and total_eur > float(settings["max_loss_eur"]):
+        over_loss.append(f"Ta posel stane {_eur(total_eur)}, več kot je tvoja največja izguba "
+                         f"({_eur(float(settings['max_loss_eur']))}). Izstop pri −50 % omeji načrtovano izgubo na okoli "
+                         f"{_eur(total_eur / 2)}, a če opcija izgubi vso vrednost, izgubiš ves vložek.")
     out.update(verdict="avoid" if avoid else "buy", reasons=avoid, legs=[_leg_out(q) for q in legs],
                contracts=contracts, eurusd=round(rate_fx, 4), fx_live=fx_live,
                per_contract_usd=round(per_contract, 2), per_contract_eur=round(per_contract / rate_fx, 2),
                total_usd=round(per_contract * contracts, 2), total_eur=round(per_contract * contracts / rate_fx, 2),
                exit=_exit_plan(structure, plan_.get("source"), premium, legs[0]["expiry"], earnings_at, horizon),
-               warnings=_warnings(ticker, legs, signal, row, as_of, structure, horizon, fx_live),
+               warnings=over_loss + _warnings(ticker, legs, signal, row, as_of, structure, horizon, fx_live),
                **_metrics(legs, spot, r, contracts, structure))
     return out
 

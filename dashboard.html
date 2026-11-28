@@ -900,7 +900,7 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
     <div class="chart-title" style="margin:4px 2px 8px">Log</div>
     <div class="tw"><table class="t-rank" id="ij-table"><thead><tr><th>#</th><th>Ticker</th><th>Trade</th><th>Source</th><th>Opened</th><th>Entry</th><th>Now / exit</th><th>Result</th><th>Status</th></tr></thead>
       <tbody id="ij-body"><tr><td colspan="9" style="text-align:center;padding:24px;color:var(--muted)">Loading&hellip;</td></tr></tbody></table></div>
-    <div class="opt-legend"><b>Kako deluje Option Log.</b> Vsak trgovalni dan po zaprtju borze izračun pripravi predloge za vse delnice s signalom. Vsak nov predlog za nakup se tu odpre po sredinski ceni (na pol med bid in ask) in se vsak dan ovrednoti po Yahoojevih cenah. Zapre se po pravilih s kartice: posamezna opcija pri +100&nbsp;% ali −50&nbsp;%, 21 dni pred rokom ali ko signal izgine; straddle pri +50&nbsp;% ali −40&nbsp;%; straddle čez earnings prvi trgovalni dan po objavi. Iste delnice v isti smeri Option Log 14 dni po zaprtju ne odpre znova. Število pogodb je po privzetih pravilih (5.000&nbsp;€ za opcije, največ 2.000&nbsp;€ izgube, torej največ 1.000&nbsp;€ na posel).<br>
+    <div class="opt-legend"><b>Kako deluje Option Log.</b> Vsak trgovalni dan po zaprtju borze izračun pripravi predloge za vse delnice s signalom. Vsak nov predlog za nakup se tu odpre po sredinski ceni (na pol med bid in ask) in se vsak dan ovrednoti po Yahoojevih cenah. Zapre se po pravilih s kartice: posamezna opcija pri +100&nbsp;% ali −50&nbsp;%, 21 dni pred rokom ali ko signal izgine; straddle pri +50&nbsp;% ali −40&nbsp;%; straddle čez earnings prvi trgovalni dan po objavi. Iste delnice v isti smeri Option Log 14 dni po zaprtju ne odpre znova. Število pogodb je po privzetih pravilih (5.000&nbsp;€ za opcije, največ 3.000&nbsp;€ na posel).<br>
     Option Log ni simulacija enega računa: odpre vse predloge hkrati, kar bi pravilo o skupni izgubi preseglo. Pove pa, ali pravila v povprečju prinašajo dobiček. Prodaja pogosto ni mogoča po sredinski ceni, zato je resnični izid nekoliko slabši od zapisanega.</div>
   </div>
 
@@ -911,6 +911,7 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
         <h3>Options trading</h3>
         <label>Money for options (€)<input class="inp" id="ac-budget" type="number" min="100" step="100" inputmode="numeric"></label>
         <label>Maximum loss (€)<input class="inp" id="ac-loss" type="number" min="10" step="100" inputmode="numeric"></label>
+        <label>Max per trade (€)<input class="inp" id="ac-trade" type="number" min="10" step="100" inputmode="numeric"></label>
         <span class="mt" id="ac-cap"></span>
         <button class="btn" onclick="saveSettings()">Save</button>
         <div class="acct-msg" id="ac-msg"></div>
@@ -3706,26 +3707,31 @@ async function _postJson(url,body){
 }
 function _acMsg(id,t,ok){const el=document.getElementById(id);el.textContent=t;el.style.color=ok?'var(--green)':'var(--red)';}
 function _acCap(){
-  const b=+document.getElementById('ac-budget').value,l=+document.getElementById('ac-loss').value,el=document.getElementById('ac-cap');
-  if(!(b>0&&l>0)){el.textContent='';return;}
-  const cap=Math.min(l*0.5,b*0.2);
-  el.innerHTML=`En posel lahko stane največ <b style="color:var(--text)">${_eur(cap)}</b>: polovico največje izgube in največ 20&nbsp;% denarja za opcije. `
-    +`Z izstopom pri −50&nbsp;% neuspešen posel stane okoli ${_eur(cap/2)}. V vseh odprtih poslih skupaj imej največ ${_eur(l)}: `
-    +`tudi če bi vsi izgubili vso vrednost, ne izgubiš več, kot si pripravljen.`;
+  const b=+document.getElementById('ac-budget').value,l=+document.getElementById('ac-loss').value,
+        t=+document.getElementById('ac-trade').value,el=document.getElementById('ac-cap');
+  if(!(b>0&&l>0&&t>0)){el.textContent='';return;}
+  const cap=Math.min(t,b);
+  let h=`En posel lahko stane največ <b style="color:var(--text)">${_eur(cap)}</b>${t>b?' (ne več od denarja za opcije)':''}. `
+    +`Z izstopom pri −50&nbsp;% neuspešen posel stane okoli ${_eur(cap/2)}. `;
+  h+=cap>l
+    ?`<b style="color:var(--yellow)">Pozor:</b> to je več od tvoje največje izgube (${_eur(l)}). Če opcija izgubi vso vrednost, `
+      +`na primer ob skoku cene čez noč, en sam posel izgubi več, kot si pripravljen.`
+    :`V vseh odprtih poslih skupaj imej največ ${_eur(l)}: tudi če bi vsi izgubili vso vrednost, ne izgubiš več, kot si pripravljen.`;
+  el.innerHTML=h;
 }
 async function loadAccount(){
   try{const r=await fetch(API+'/auth/me');if(r.ok)_setMe(await r.json());}catch(e){}
   if(!_me)return;
   const s=_me.settings||{};
-  const b=document.getElementById('ac-budget'),l=document.getElementById('ac-loss');
-  b.value=s.budget_eur;l.value=s.max_loss_eur;b.oninput=l.oninput=_acCap;_acCap();
+  const b=document.getElementById('ac-budget'),l=document.getElementById('ac-loss'),t=document.getElementById('ac-trade');
+  b.value=s.budget_eur;l.value=s.max_loss_eur;t.value=s.max_trade_eur||'';b.oninput=l.oninput=t.oninput=_acCap;_acCap();
   document.getElementById('ac-who').textContent='User: '+_me.username+(_me.is_admin?' (admin)':' (read-only)');
   document.getElementById('ac-admin').style.display=_me.is_admin?'':'none';
   if(_me.is_admin)loadUsers();
 }
 async function saveSettings(){
-  const b=+document.getElementById('ac-budget').value,l=+document.getElementById('ac-loss').value;
-  const r=await _postJson('/auth/settings',{budget_eur:b,max_loss_eur:l});
+  const b=+document.getElementById('ac-budget').value,l=+document.getElementById('ac-loss').value,t=+document.getElementById('ac-trade').value;
+  const r=await _postJson('/auth/settings',{budget_eur:b,max_loss_eur:l,max_trade_eur:t});
   _acMsg('ac-msg',r.ok?'Saved. Trade ideas now use these amounts.':r.detail,r.ok);
   if(r.ok&&_me)_me.settings=r.data.settings;
 }
@@ -3792,8 +3798,8 @@ async function loadIdea(view){
   }catch(e){if(req===_ideaReq)box.innerHTML=_ideaHdr()+'<div class="alert ae">Could not build a trade idea — '+e.message+'</div>';}
 }
 function _ideaFoot(r){
-  return`<div class="idea-foot">${r&&r.cap_eur?`Tvoje pravilo: en posel največ <b>${_eur(r.cap_eur)}</b> (polovica največje izgube ${_eur(r.max_loss_eur)}, `
-    +`največ 20&nbsp;% od ${_eur(r.budget_eur)}) · <a href="#account" onclick="navTo('account');return false" style="color:var(--a2)">spremeni</a><br>`:''}`
+  return`<div class="idea-foot">${r&&r.cap_eur?`Tvoje pravilo: en posel največ <b>${_eur(r.cap_eur)}</b> · denar za opcije ${_eur(r.budget_eur)} · `
+    +`največja izguba ${_eur(r.max_loss_eur)} · <a href="#account" onclick="navTo('account');return false" style="color:var(--a2)">spremeni</a><br>`:''}`
     +`Kupujem samo posamezne opcije. Cene so z Yahooja z zamikom okoli 15 minut: pred nakupom preveri ceno v IBKR in uporabi limit naročilo. `
     +`To je izračun po pravilih, ne investicijski nasvet.</div>`;
 }

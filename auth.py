@@ -55,9 +55,10 @@ PAGE_PATHS    = {"/", "/dashboard"}
 SAFE_METHODS  = {"GET", "HEAD"}
 SELF_SERVICE  = {"/auth/password", "/auth/settings"}   # all a read-only user may change: their own account
 
-# Trading settings (options trade ideas): the money set aside for options and the
-# most the user is prepared to lose of it.
-DEFAULT_SETTINGS = {"budget_eur": 5000, "max_loss_eur": 2000}
+# Trading settings (options trade ideas): the money set aside for options, the
+# most the user is prepared to lose of it, and the most one trade may cost (the
+# owner's choice on 2026-11-29: 3,000 €, above the loss limit; the page warns).
+DEFAULT_SETTINGS = {"budget_eur": 5000, "max_loss_eur": 2000, "max_trade_eur": 3000}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -459,6 +460,7 @@ def install(app, login_page: str = LOGIN_PAGE) -> None:
     class Settings(BaseModel):
         budget_eur: float
         max_loss_eur: float
+        max_trade_eur: float | None = None     # left out: keeps the user's current value
 
     def _set_cookie(resp, request, token: str | None):
         if token is None:
@@ -523,7 +525,14 @@ def install(app, login_page: str = LOGIN_PAGE) -> None:
         if not 10 <= body.max_loss_eur <= body.budget_eur:
             return JSONResponse({"ok": False, "detail": "Največja izguba mora biti med 10 € in proračunom."},
                                 status_code=400)
-        s = {"budget_eur": round(body.budget_eur, 2), "max_loss_eur": round(body.max_loss_eur, 2)}
+        max_trade = body.max_trade_eur
+        if max_trade is None:
+            max_trade = request.state.user["settings"].get("max_trade_eur") or DEFAULT_SETTINGS["max_trade_eur"]
+        if not 10 <= max_trade <= body.budget_eur:
+            return JSONResponse({"ok": False, "detail": "Največ na en posel mora biti med 10 € in proračunom."},
+                                status_code=400)
+        s = {"budget_eur": round(body.budget_eur, 2), "max_loss_eur": round(body.max_loss_eur, 2),
+             "max_trade_eur": round(max_trade, 2)}
         save_settings(request.state.user["id"], s)
         return {"ok": True, "settings": s}
 
