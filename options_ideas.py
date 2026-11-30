@@ -33,7 +33,8 @@ import data_provider as dp
 import volatility as vol
 from auth import DEFAULT_SETTINGS
 
-UP_STATUSES   = ("STRONG BUY", "BUY", "SUPER-GROWTH TARGET")
+UP_STATUSES   = ("STRONG BUY", "BUY", "SUPER-GROWTH TARGET")   # only when no OGM score comes with it
+OGM_BUY, OGM_STRONG = 65, 80     # the stock page's badges: BUY from 65 (also the Growth Radar's floor), STRONG BUY from 80
 DOWN_STATUSES = ("BLOW-OFF TOP", "SELL — KLIMAKS PADEC", "SELL — ZLOM 10w MA")
 
 MAX_SPREAD  = 0.10         # a contract's bid/ask spread at most 10 % of its mid: what a trade really costs
@@ -51,6 +52,8 @@ HORIZONS = {
     # Squeeze: a straddle at the money
     "squeeze": {"dte": (45, 75),   "target": 60},
 }
+INDICATIVE_DAYS = 3   # no quotes (before the open): last trades from up to this many days before the latest one
+INDICATIVE_MAX_AGE = 5   # …and only when that latest trade is at most this many days before the price data's day
 ALT_HORIZON = {"medium": "long", "long": "medium"}   # no liquid contract in one: look in the other
 HORIZON_TXT = {"medium": "2–5 mesecev", "long": "4–9 mesecev"}
 EVENT_DAYS        = (1, 14)   # earnings this many days ahead allow an event straddle…
@@ -261,18 +264,43 @@ def event_info(row: dict, as_of: str, moves: dict | None) -> dict | None:
                      f"zadnjih {n} objav je bilo v povprečju ±{_pct(avg)}.")}
 
 
-def plan(view: str, growth_status: str | None, sell_status: str | None, row: dict | None,
+def growth_up(g) -> bool:
+    """Does a Growth Radar entry count as a buy? g: {"status", "ogm"} or a bare status.
+    The OGM score decides (≥ OGM_BUY, as the stock page's own BUY badge does): it
+    outranks the status label (the user, 2026-11-30: AVGO at OGM 76.6 with "WARNING
+    (FALLING PHASE)" is a BUY)."""
+    if isinstance(g, dict):
+        if g.get("ogm") is not None:
+            return g["ogm"] >= OGM_BUY
+        g = g.get("status")
+    return g in UP_STATUSES
+
+
+def growth_text(g) -> str:
+    """"OGM 76,6 (BUY; oznaka WARNING (FALLING PHASE))" for the reasons."""
+    if isinstance(g, dict):
+        ogm, status = g.get("ogm"), g.get("status")
+        if ogm is None:
+            return status or "—"
+        level = "STRONG BUY" if ogm >= OGM_STRONG else "BUY" if ogm >= OGM_BUY else None
+        extra = [x for x in (level, f"oznaka {status}" if status and status != level else None) if x]
+        return f"OGM {_num(ogm, 1)}" + (f" ({'; '.join(extra)})" if extra else "")
+    return g or "—"
+
+
+def plan(view: str, growth_status, sell_status: str | None, row: dict | None,
          signal: dict | None, as_of: str, moves: dict | None = None) -> dict:
     """{"view": up | down | move | None, "horizon", "source", "reason", "event"}.
-    view "auto" decides from the signals; "up", "down" or "move" is the user's own."""
-    up, down = growth_status in UP_STATUSES, sell_status in DOWN_STATUSES
+    view "auto" decides from the signals; "up", "down" or "move" is the user's own.
+    growth_status: the stock's Growth Radar entry ({"status", "ogm"}) or its status."""
+    up, down = growth_up(growth_status), sell_status in DOWN_STATUSES
     ev = event_info(row, as_of, moves) if row else None
     sig = (signal or {}).get("signal")
     base = {"event": ev}
     if view == "up":
         return {**base, "view": "up", "horizon": "long" if up else "medium", "source": "user",
-                "reason": "Tvoje mnenje: rast. " + (f"Delnica je tudi v Growth Radarju ({growth_status}), zato "
-                                                    "rok 4–9 mesecev." if up else "Rok 2–5 mesecev.")}
+                "reason": "Tvoje mnenje: rast. " + (f"Delnica je tudi v Growth Radarju ({growth_text(growth_status)}), "
+                                                    "zato rok 4–9 mesecev." if up else "Rok 2–5 mesecev.")}
     if view == "down":
         return {**base, "view": "down", "horizon": "medium", "source": "user",
                 "reason": "Tvoje mnenje: padec. Rok 2–5 mesecev." + (f" Sell Radar: {sell_status}." if down else "")}
@@ -284,7 +312,7 @@ def plan(view: str, growth_status: str | None, sell_status: str | None, row: dic
                 "reason": "Tvoje mnenje: velik premik v katero koli smer. Straddle z rokom 6–10 tednov."}
     if up and not down:
         return {**base, "view": "up", "horizon": "long", "source": "growth",
-                "reason": (f"Delnica je v Growth Radarju z oznako {growth_status}. Ta signal se razvija mesece, "
+                "reason": (f"Delnica je v Growth Radarju: {growth_text(growth_status)}. Ta signal se razvija mesece, "
                            "zato rok 4–9 mesecev in opcija, ki sledi delnici (delta okoli 0,70).")}
     if down and not up:
         return {**base, "view": "down", "horizon": "medium", "source": "sell",
@@ -300,8 +328,9 @@ def plan(view: str, growth_status: str | None, sell_status: str | None, row: dic
     if up and down:
         reason = "Growth Radar in Sell Radar si nasprotujeta, zato samodejnega predloga ni."
     else:
-        reason = ("Ni signala za posel: delnica ni v Growth Radarju (BUY) ali Sell Radarju (SELL), "
-                  "ni stiskanja in ni ugodnih earnings.")
+        where = (f"v Growth Radarju ima {growth_text(growth_status)}, kar ni BUY" if growth_status
+                 else "delnica ni v Growth Radarju (OGM 65 ali več)")
+        reason = f"Ni signala za posel: {where}, ni v Sell Radarju (SELL), ni stiskanja in ni ugodnih earnings."
     return {**base, "view": None, "horizon": None, "source": None, "reason": reason}
 
 
@@ -333,30 +362,74 @@ def pick_expiries(expiries: list[str], trade_date: date, horizon: str, earnings_
 # CONTRACTS
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def _quotes(df: pd.DataFrame, F: float, T: float, r: float, call: bool, expiry: str, dte: int) -> list[dict]:
-    """Every contract with a two-sided quote that prices to an IV."""
+def _has_quotes(df: pd.DataFrame, spot: float) -> bool:
+    """Any two-sided quote within 15 % of the price? Before the open a few deep
+    in-the-money strikes keep weeks-old quotes (NVDA's Apr-2027 15 call on
+    2026-11-30) while the rest of the chain shows 0."""
+    if df is None or len(df) == 0 or "bid" not in df:
+        return False
+    near = (df["strike"] / spot - 1).abs() <= 0.15
+    return bool((near & (df["bid"].fillna(0) > 0) & (df["ask"].fillna(0) > 0)).any())
+
+
+def _last_session(*dfs) -> date | None:
+    """New York day of the latest trade in the chains."""
+    days = []
+    for df in dfs:
+        if df is None or "lastTradeDate" not in df:
+            continue
+        s = pd.to_datetime(df["lastTradeDate"], errors="coerce", utc=True).dropna()
+        if len(s):
+            days.append(s.max().tz_convert(vol.ET).date())
+    return max(days) if days else None
+
+
+def _quotes(df: pd.DataFrame, F: float, T: float, r: float, call: bool, expiry: str, dte: int,
+            since: date | None = None) -> list[dict]:
+    """Every contract with a two-sided quote that prices to an IV. since: the chain has
+    no quotes at all (Yahoo before the open on 2026-11-30: bid, ask and open interest 0
+    everywhere), so price each contract from its last trade instead, when that trade
+    was on or after since: "indicative", spread unknown."""
     out = []
     if df is None or len(df) == 0:
         return out
     for q in df.to_dict("records"):
+        traded = None
         try:
-            K, bid, ask = float(q.get("strike")), float(q.get("bid")), float(q.get("ask"))
+            K = float(q.get("strike"))
+            if since is None:
+                bid, ask = float(q.get("bid")), float(q.get("ask"))
+            else:
+                mid = float(q.get("lastPrice"))
         except (TypeError, ValueError):
             continue
-        if not (K > 0 and bid > 0 and ask >= bid):
-            continue
-        mid = (bid + ask) / 2
+        if since is None:
+            if not (K > 0 and bid > 0 and ask >= bid):
+                continue
+            mid = (bid + ask) / 2
+            spread = (ask - bid) / mid
+        else:
+            when = pd.to_datetime(q.get("lastTradeDate"), errors="coerce", utc=True)
+            if not (K > 0 and mid > 0) or pd.isna(when):
+                continue
+            traded = when.tz_convert(vol.ET).date()
+            if traded < since:
+                continue
+            bid = ask = spread = None
         iv = vol.implied_vol(mid, F, K, T, r, call)
         if iv is None:
             continue
         out.append({"right": "C" if call else "P", "strike": K, "expiry": expiry, "dte": dte,
-                    "bid": bid, "ask": ask, "mid": mid, "spread": (ask - bid) / mid, "iv": iv,
+                    "bid": bid, "ask": ask, "mid": mid, "spread": spread, "iv": iv,
                     "delta": vol.forward_delta(F, K, T, iv, call), "oi": _int(q.get("openInterest")),
-                    "volume": _int(q.get("volume")), "symbol": q.get("contractSymbol"), "F": F, "T": T})
+                    "volume": _int(q.get("volume")), "symbol": q.get("contractSymbol"), "F": F, "T": T,
+                    "indicative": since is not None, "traded": traded.isoformat() if traded else None})
     return out
 
 
 def _liquid(q: dict, atm: float | None, oi_known: bool = True) -> bool:
+    if q.get("indicative"):          # spread and open interest unknown: only the IV can be checked
+        return atm is not None and IV_SANITY[0] * atm <= q["iv"] <= IV_SANITY[1] * atm
     if q["spread"] > MAX_SPREAD:
         return False
     if oi_known and q["oi"] < (MIN_OI if q["dte"] <= 90 else MIN_OI_LONG):
@@ -365,55 +438,74 @@ def _liquid(q: dict, atm: float | None, oi_known: bool = True) -> bool:
 
 
 def _chain(fetch, expiry: str, trade_date: date, spot: float, r: float):
+    """(calls, puts, dte, T, forward, ATM IV, open interest known?, since) for one
+    expiry. since is set when Yahoo has no quotes: then the forward is spot·e^rT and
+    the ATM IV the median IV of the last trades within 5 % of it (out of the money)."""
     ch = fetch(expiry)
     if ch is None:
         return None
     calls, puts = ch
     dte = (date.fromisoformat(expiry) - trade_date).days
     T = dte / 365.0
-    m = vol.chain_metrics(calls, puts, spot, T, r)
-    F = m["forward"] if m else spot * math.exp(r * T)
-    oi_known = sum(_int(x) for df in (calls, puts) for x in df.get("openInterest", [])) > 0
-    return calls, puts, dte, T, F, (m or {}).get("atm_iv"), oi_known
+    if _has_quotes(calls, spot) or _has_quotes(puts, spot):
+        m = vol.chain_metrics(calls, puts, spot, T, r)
+        F = m["forward"] if m else spot * math.exp(r * T)
+        oi_known = sum(_int(x) for df in (calls, puts) for x in df.get("openInterest", [])) > 0
+        return calls, puts, dte, T, F, (m or {}).get("atm_iv"), oi_known, None
+    F = spot * math.exp(r * T)
+    last = _last_session(calls, puts)
+    if last is None or (trade_date - last).days > INDICATIVE_MAX_AGE:
+        return calls, puts, dte, T, F, None, False, date.max     # no quotes and no recent trade: nothing to price
+    since = last - timedelta(days=INDICATIVE_DAYS)
+    near = sorted(q["iv"] for side, call in ((calls, True), (puts, False))
+                  for q in _quotes(side, F, T, r, call, expiry, dte, since)
+                  if abs(q["strike"] / F - 1) <= 0.05 and (q["strike"] >= F) == call)
+    return calls, puts, dte, T, F, (near[len(near) // 2] if near else None), False, since
 
 
 def _pick_single(order, fetch, view, horizon, cap_usd, trade_date, spot, r) -> tuple[list[dict], str | None]:
     """The liquid contract nearest the target delta that one trade can afford (a
     tighter spread and more open contracts break near-ties), in the first expiry
-    that has one; else the cheapest liquid one ("expensive")."""
+    that has one; else the cheapest liquid one ("expensive"); "closed" when no chain
+    had quotes and the last trades gave nothing either."""
     h = HORIZONS[horizon]
     lo, hi = h["delta_range"]
     call = view == "up"
-    seen = []
+    seen, fetched, quoted = [], 0, 0
     for e in order:
         got = _chain(fetch, e, trade_date, spot, r)
         if got is None:
             continue
-        calls, puts, dte, T, F, atm, oi_known = got
-        qs = [dict(q, atm_iv=atm, oi_known=oi_known) for q in _quotes(calls if call else puts, F, T, r, call, e, dte)
+        calls, puts, dte, T, F, atm, oi_known, since = got
+        fetched += 1
+        quoted += since is None
+        qs = [dict(q, atm_iv=atm, oi_known=oi_known)
+              for q in _quotes(calls if call else puts, F, T, r, call, e, dte, since)
               if _liquid(q, atm, oi_known) and lo <= abs(q["delta"]) <= hi]
         seen += qs
         fits = [q for q in qs if q["mid"] * 100 <= cap_usd]
         if fits:
-            return [min(fits, key=lambda q: abs(abs(q["delta"]) - h["delta"]) + 0.5 * q["spread"]
-                        + (0.03 if q["oi"] < MIN_OI else 0))], None
+            return [min(fits, key=lambda q: abs(abs(q["delta"]) - h["delta"]) + 0.5 * (q["spread"] or 0)
+                        + (0.03 if oi_known and q["oi"] < MIN_OI else 0))], None
     if seen:
         return [min(seen, key=lambda q: q["mid"])], "expensive"
-    return [], "illiquid"
+    return [], "closed" if fetched and not quoted else "illiquid"
 
 
 def _pick_straddle(order, fetch, cap_usd, trade_date, spot, r) -> tuple[list[dict], str | None]:
     """A call and a put at the liquid strike nearest the forward (within 5 %)."""
-    seen = []
+    seen, fetched, quoted = [], 0, 0
     for e in order:
         got = _chain(fetch, e, trade_date, spot, r)
         if got is None:
             continue
-        calls, puts, dte, T, F, atm, oi_known = got
+        calls, puts, dte, T, F, atm, oi_known, since = got
+        fetched += 1
+        quoted += since is None
         c = {q["strike"]: dict(q, atm_iv=atm, oi_known=oi_known)
-             for q in _quotes(calls, F, T, r, True, e, dte) if _liquid(q, atm, oi_known)}
+             for q in _quotes(calls, F, T, r, True, e, dte, since) if _liquid(q, atm, oi_known)}
         p = {q["strike"]: dict(q, atm_iv=atm, oi_known=oi_known)
-             for q in _quotes(puts, F, T, r, False, e, dte) if _liquid(q, atm, oi_known)}
+             for q in _quotes(puts, F, T, r, False, e, dte, since) if _liquid(q, atm, oi_known)}
         common = [k for k in c if k in p and abs(k / F - 1) <= 0.05]
         if not common:
             continue
@@ -424,7 +516,7 @@ def _pick_straddle(order, fetch, cap_usd, trade_date, spot, r) -> tuple[list[dic
         seen.append(pair)
     if seen:
         return min(seen, key=lambda pr: pr[0]["mid"] + pr[1]["mid"]), "expensive"
-    return [], "illiquid"
+    return [], "closed" if fetched and not quoted else "illiquid"
 
 
 def _p_above(F: float, X: float, T: float, sigma: float) -> float:
@@ -518,6 +610,8 @@ def _warnings(ticker, legs, signal, row, as_of, structure, horizon, fx_live) -> 
         w.append("Oceno, ali so opcije poceni, zaenkrat daje primerjava IV z dejansko volatilnostjo. "
                  "IV Rank bo zanesljiv po 60 dneh beleženja ali z zgodovino iz IBKR.")
     for q in legs:
+        if q.get("indicative"):          # no quotes: one warning about that instead (build)
+            continue
         if not q.get("oi_known", True):
             w.append(f"Yahoo za {_leg_label(ticker, q)} ni vrnil števila odprtih pogodb: preveri ga v IBKR.")
         elif q["oi"] < 500:
@@ -542,15 +636,19 @@ def _warnings(ticker, legs, signal, row, as_of, structure, horizon, fx_live) -> 
 
 
 def _leg_out(q: dict) -> dict:
+    r2 = lambda v, n: None if v is None else round(v, n)
     return {"right": q["right"], "strike": q["strike"], "expiry": q["expiry"], "dte": q["dte"],
-            "bid": round(q["bid"], 2), "ask": round(q["ask"], 2), "mid": round(q["mid"], 4),
+            "bid": r2(q["bid"], 2), "ask": r2(q["ask"], 2), "mid": round(q["mid"], 4),
             "iv": round(q["iv"], 4), "delta": round(q["delta"], 3), "oi": q["oi"], "volume": q["volume"],
-            "spread": round(q["spread"], 4), "symbol": q.get("symbol")}
+            "spread": r2(q["spread"], 4), "symbol": q.get("symbol"),
+            "indicative": bool(q.get("indicative")), "traded": q.get("traded")}
 
 
 NO_IV = "Za to delnico ni zanesljive cene opcij: blizu trenutne cene ni dovolj likvidnih opcij."
 ILLIQUID = ("Ni dovolj likvidnih pogodb: v primernem roku iščem razmik med bid in ask do 10 % in dovolj "
             "odprtih pogodb.")
+CLOSED = ("Borza je zaprta in Yahoo trenutno ne daje cen opcij, niti zadnjih poslov za primerne pogodbe. "
+          "Predlog bo na voljo po odprtju borze ob 15.30 po našem času.")
 
 
 def _dear_text(signal: dict, row: dict) -> str:
@@ -640,7 +738,7 @@ def build(ticker: str, plan_: dict, row: dict | None, signal: dict | None, as_of
     else:
         legs, why = _pick_single(order, fetch, view, horizon, cap_usd, trade_date, spot, r)
         alt = ALT_HORIZON.get(horizon)
-        if why == "illiquid" and alt:
+        if why in ("illiquid", "closed") and alt:
             # BKNG on 2026-11-27: every Feb-2027 call spread 11–29 %, the Jun-2027 150 call 6 %
             alt_legs, alt_why = _pick_single(pick_expiries(expiries, trade_date, alt, ed), fetch, view, alt,
                                              cap_usd, trade_date, spot, r)
@@ -650,8 +748,14 @@ def build(ticker: str, plan_: dict, row: dict | None, signal: dict | None, as_of
                                     f"{HORIZON_TXT[alt]}.")
                 out["horizon"] = horizon = alt
     if not legs:
-        out.update(verdict="avoid", reasons=avoid + [ILLIQUID])
+        out.update(verdict="avoid", reasons=avoid + [CLOSED if why == "closed" else ILLIQUID])
         return out
+    indicative = any(q.get("indicative") for q in legs)
+    if indicative:
+        last = max(q["traded"] for q in legs if q.get("traded"))
+        horizon_note.insert(0, f"Borza je zaprta in Yahoo trenutno ne daje ponudb za opcije, zato je cena pogodbe "
+                               f"zadnji posel (do {_d(last)}) in predlog okviren: razmika in likvidnosti ni mogoče "
+                               "preveriti. Po odprtju borze ob 15.30 po našem času preveri ceno v IBKR.")
     premium = sum(q["mid"] for q in legs)
     per_contract = premium * 100
     contracts = min(MAX_CONTRACTS, int(cap_usd // per_contract)) if per_contract > 0 else 0
@@ -666,7 +770,7 @@ def build(ticker: str, plan_: dict, row: dict | None, signal: dict | None, as_of
                          f"({_eur(float(settings['max_loss_eur']))}). Izstop pri −50 % omeji načrtovano izgubo na okoli "
                          f"{_eur(total_eur / 2)}, a če opcija izgubi vso vrednost, izgubiš ves vložek.")
     out.update(verdict="avoid" if avoid else "buy", reasons=avoid, legs=[_leg_out(q) for q in legs],
-               contracts=contracts, eurusd=round(rate_fx, 4), fx_live=fx_live,
+               contracts=contracts, eurusd=round(rate_fx, 4), fx_live=fx_live, indicative=indicative,
                per_contract_usd=round(per_contract, 2), per_contract_eur=round(per_contract / rate_fx, 2),
                total_usd=round(per_contract * contracts, 2), total_eur=round(per_contract * contracts / rate_fx, 2),
                exit=_exit_plan(structure, plan_.get("source"), premium, legs[0]["expiry"], earnings_at, horizon),
@@ -724,10 +828,43 @@ def _rank(ticker: str) -> dict | None:
         db.close()
 
 
-def idea_for(ticker: str, view: str, settings: dict | None, growth_status: str | None,
+IV_FIELDS = ("iv30", "iv90", "iv30_yahoo", "skew25")
+
+
+def recorded_row(ticker: str) -> dict | None:
+    """The latest recorded day with an IV30 for the stock."""
+    db = vol._ro()
+    if db is None:
+        return None
+    try:
+        r = db.execute("SELECT * FROM vol_daily WHERE ticker = ? AND iv30 IS NOT NULL ORDER BY date DESC LIMIT 1",
+                       (ticker,)).fetchone()
+        return dict(r) if r else None
+    except sqlite3.Error:
+        return None
+    finally:
+        db.close()
+
+
+def with_recorded_iv(ticker: str, row: dict) -> tuple[dict, str | None]:
+    """(row, date the IV is from): when the live chains gave no IV (Yahoo has no
+    quotes before the open), the IV figures of the latest recorded day."""
+    if row.get("iv30") is not None:
+        return row, None
+    rec = recorded_row(ticker)
+    if not rec:
+        return row, None
+    fill = {k: rec[k] for k in IV_FIELDS if rec.get(k) is not None}
+    if rec.get("earnings_move") is not None and rec.get("earnings_date") == row.get("earnings_date"):
+        fill["earnings_move"] = rec["earnings_move"]
+    return {**row, **fill}, rec["date"]
+
+
+def idea_for(ticker: str, view: str, settings: dict | None, growth_status,
              sell_status: str | None, min_mcap: float) -> dict:
     """The stock page's trade idea, sized with the user's settings. Uses the
-    Volatilnost tab's live figures (cached) plus the option list and 1–2 chains."""
+    Volatilnost tab's live figures (cached) plus the option list and 1–2 chains.
+    growth_status: the Growth Radar entry ({"status", "ogm"}) or None."""
     ticker = ticker.upper().strip()
     view = view if view in ("auto", "up", "down", "move") else "auto"
     live = vol.live_snapshot(ticker, min_mcap)
@@ -736,6 +873,7 @@ def idea_for(ticker: str, view: str, settings: dict | None, growth_status: str |
         return {"ticker": ticker, "view": None, "verdict": "none", "legs": [], "reasons": [],
                 "view_requested": view, "reason": "Za to delnico ni dovolj podatkov o cenah."}
     as_of = live.get("trade_date") or row["date"]
+    row, iv_from = with_recorded_iv(ticker, row)
     signal = vol.option_signal(row, _rank(ticker), as_of)
     p = plan(view, growth_status, sell_status, row, signal, as_of, live.get("earnings"))
     fallback = False
@@ -752,7 +890,11 @@ def idea_for(ticker: str, view: str, settings: dict | None, growth_status: str |
     quote = dp.saved_universe_quotes(min_mcap).get(ticker)
     out = build(ticker, p, row, signal, as_of, settings, _latest_rate(), cached_source,
                 full=True, earnings_at=_earnings_at(quote, row))
-    out.update(view_requested=view, growth_status=growth_status, sell_status=sell_status, auto_fallback=fallback)
+    out.update(view_requested=view, growth_status=growth_status, sell_status=sell_status, auto_fallback=fallback,
+               iv_from=iv_from)
+    if iv_from and out.get("legs"):
+        out["warnings"] = [f"IV in signal sta z zadnjega posnetega dne ({_d(iv_from)}), ker Yahoo zdaj ne daje "
+                           "cen opcij."] + out.get("warnings", [])
     return out
 
 
@@ -892,7 +1034,7 @@ def _mark_open(db, session: str, rows: dict, growth: dict | None, sell: dict | N
                     reason = "stop"
                 elif e["days_left"] and (expiry - sess).days <= e["days_left"]:
                     reason = f"time ({e['days_left']} days left)"
-                elif e["source"] == "growth" and growth is not None and growth.get(t) not in UP_STATUSES:
+                elif e["source"] == "growth" and growth is not None and not growth_up(growth.get(t)):
                     reason = "signal gone"
                 elif e["source"] == "sell" and sell is not None and sell.get(t) not in DOWN_STATUSES:
                     reason = "signal gone"
@@ -939,7 +1081,7 @@ def run_daily(session: str | None, min_mcap: float, growth: dict | None, sell: d
             for t, row in rows.items():
                 g, s = (growth or {}).get(t), (sell or {}).get(t)
                 signal = vol.option_signal(row, ranks.get(t), session)
-                up, down = g in UP_STATUSES, s in DOWN_STATUSES
+                up, down = growth_up(g), s in DOWN_STATUSES
                 moves = None
                 if up == down:                       # no direction (or a conflict): only the setups count
                     ed = row.get("earnings_date")
@@ -965,7 +1107,7 @@ def run_daily(session: str | None, min_mcap: float, growth: dict | None, sell: d
                 _save_idea(db, session, idea)
                 if idea["verdict"] == "buy":
                     summary["buy"] += 1
-                    jid = _open_entry(db, session, idea)
+                    jid = None if idea.get("indicative") else _open_entry(db, session, idea)   # no quotes: no entry price
                     if jid:
                         opened.add(jid)
                         summary["opened"] += 1

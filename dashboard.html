@@ -3615,6 +3615,7 @@ function renderStockVol(d){
     _svCard('Squeeze',row.bbw20_pctl!=null?'pctl '+Math.round(row.bbw20_pctl):'—',sig.squeeze?'in a squeeze':'Bollinger band width'),
   ];
   const notes=[];
+  if(live.iv_from)notes.push(`<b>Borza je zaprta</b>: Yahoo zdaj ne daje cen opcij, zato so IV, skew in signal z zadnjega posnetega dne (${fmtDateSl(live.iv_from)}). Sveže vrednosti bodo po odprtju borze ob 15.30.`);
   if(sig.signal){
     const basis=sig.basis==='iv_rank'
       ?`IV Rank ${rank.rank} (zgodovina ${d.recorded_days} dni)`
@@ -3816,7 +3817,7 @@ function renderIdea(d){
   }
   const buy=d.verdict==='buy',n=d.contracts||0,fb=!!d.auto_fallback;   // fb: no OGM signal, the bullish view shown instead
   const what=!legs.length?'':legs.length===2?`${n}× ${t} straddle ${_strike(legs[0].strike)} · ${fmtDateSl(legs[0].expiry)}`:`${n}× ${_legName(t,legs[0])}`;
-  h+=buy?`<div class="idea-verdict ${fb?'view':'buy'}"><span class="badge ${fb?'bb':'bg'}" style="font-size:11px">${fb?'BULLISH VIEW':'BUY'}</span><span>${what}</span>`
+  h+=buy?`<div class="idea-verdict ${fb?'view':'buy'}"><span class="badge ${fb?'bb':'bg'}" style="font-size:11px">${fb?'BULLISH VIEW':'BUY'}</span>${d.indicative?'<span class="badge by" style="font-size:11px" title="Borza je zaprta: cena je zadnji posel">INDICATIVE</span>':''}<span>${what}</span>`
       +`<span class="mt" style="font-weight:400">total ${_eur(d.total_eur)} (${_usd(d.total_usd,0)})</span></div>`
     :`<div class="idea-verdict avoid"><span class="badge br" style="font-size:11px">DON'T BUY</span><span>${STRUCT_TXT[d.structure]||''}</span></div>`;
   h+=`<div class="idea-why"><b>Zakaj:</b> ${d.reason||''}${!buy&&(d.reasons||[]).length?`<ul>${d.reasons.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}</div>`;
@@ -3829,7 +3830,7 @@ function _ideaBody(d,t,legs,n){
   const k=Math.max(n,1),straddle=legs.length===2;
   const rows=legs.map(l=>`<tr><td><span class="tt">${_legName(t,l)}</span>${l.symbol?`<br><span class="mt">${_attr(l.symbol)}</span>`:''}</td>
     <td>${_usd(l.bid)}</td><td>${_usd(l.ask)}</td><td><b>${_usd(l.mid)}</b></td><td>${_n(l.iv*100)}&nbsp;%</td>
-    <td>${_n(l.delta,2)}</td><td>${l.oi.toLocaleString('sl-SI')}</td><td>${_n(l.spread*100)}&nbsp;%</td></tr>`).join('');
+    <td>${_n(l.delta,2)}</td><td>${l.indicative?'—':l.oi.toLocaleString('sl-SI')}</td><td>${l.spread==null?'—':_n(l.spread*100)+'&nbsp;%'}</td></tr>`).join('');
   const cards=[
     _svCard('Cost = max loss',n?_eur(d.total_eur):'—',n?`${n} × ${_eur(d.per_contract_eur)}`:`1 contract would cost ${_eur(d.per_contract_eur)}`),
     _svCard('Breakeven at expiry',(d.breakeven||[]).map(b=>_usd(b)).join(' / '),(d.breakeven_move||[]).map(m=>(m>=0?'+':'')+_n(m*100)+'&nbsp;%').join(' / ')+' from the current price'),
@@ -3842,7 +3843,7 @@ function _ideaBody(d,t,legs,n){
   return`<div class="tw" style="margin-bottom:12px"><table class="t-stick"><thead><tr><th>Contract</th><th>Bid</th><th>Ask</th><th>Mid</th><th>IV</th><th>Delta</th><th>Open int.</th><th>Spread</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="idea-grid">${cards.join('')}</div>
     <div class="idea-cols">
-      <div class="idea-box"><h4>How to buy</h4><ul><li>Limit naročilo na sredino: ${legs.map(l=>`${l.right==='C'?'call':'put'} ${_usd(l.mid)}`).join(', ')}. Če se ne izvede, ceno dvigni za nekaj centov.</li>
+      <div class="idea-box"><h4>How to buy</h4><ul><li>${d.indicative?`Zadnji posli: ${legs.map(l=>`${l.right==='C'?'call':'put'} ${_usd(l.mid)}`).join(', ')}. Po odprtju borze (15.30) daj limit naročilo na sredino med bid in ask.`:`Limit naročilo na sredino: ${legs.map(l=>`${l.right==='C'?'call':'put'} ${_usd(l.mid)}`).join(', ')}. Če se ne izvede, ceno dvigni za nekaj centov.`}</li>
         <li>${n?`${n} ${_pogodb(n)}${straddle?' calla in prav toliko putov':''}`:'—'}. Ena pogodba je 100 delnic, zato cena × 100 = znesek za pogodbo.</li></ul></div>
       <div class="idea-box"><h4>When to sell</h4><ul>${ex.map(x=>`<li>${x}</li>`).join('')}</ul></div>
     </div>

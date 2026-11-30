@@ -826,6 +826,16 @@ def stock_volatility(ticker: str, min_mcap: float) -> dict:
         market = [dict(r) for r in db.execute("SELECT date, vix, vix3m FROM market_daily ORDER BY date")]
         db.close()
     live = live_snapshot(ticker, min_mcap)
+    lrow = live.get("row")
+    if lrow and lrow.get("iv30") is None:
+        # Yahoo gives no option quotes before the open (2026-11-30: bid, ask, open
+        # interest 0 everywhere): show the latest recorded day's IV figures instead
+        last = next((h for h in reversed(rows) if h.get("iv30") is not None), None)
+        if last:
+            fill = {k: last[k] for k in ("iv30", "iv90", "skew25") if last.get(k) is not None}
+            if last.get("earnings_move") is not None and last.get("earnings_date") == lrow.get("earnings_date"):
+                fill["earnings_move"] = last["earnings_move"]
+            live = {**live, "row": {**lrow, **fill}, "iv_from": last["date"]}   # a copy: the cached one stays
     now = live.get("row") or (rows[-1] if rows else None)
     as_of = live.get("trade_date") or (rows[-1]["date"] if rows else None)
     return {"ticker": ticker, "history": rows, "rank": rank, "market": market, "live": live,

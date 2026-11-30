@@ -405,9 +405,10 @@ def _auto_scan_and_record():
 
 
 def _signal_maps() -> tuple[dict | None, dict | None]:
-    """{ticker: status} of the Growth and the Sell Radar for the trade ideas, each
-    only while its scan is recent enough to act on: the daily growth scan within
-    4 days (a weekend and a holiday), the Sell Radar, run by hand, within 7."""
+    """The Growth Radar ({ticker: {"status", "ogm"}}: the trade ideas go by the OGM
+    score) and the Sell Radar ({ticker: status}) for the trade ideas, each only
+    while its scan is recent enough to act on: the daily growth scan within 4 days
+    (a weekend and a holiday), the Sell Radar, run by hand, within 7."""
     def age_days(ts):
         try:
             t = datetime.fromisoformat(str(ts).replace("Z", ""))
@@ -416,7 +417,8 @@ def _signal_maps() -> tuple[dict | None, dict | None]:
         return (datetime.utcnow() - t).total_seconds() / 86400
 
     g_age, s_age = age_days(_cache.get("updated_at")), age_days(_sell_cache.get("updated_at"))
-    growth = ({s["ticker"]: s.get("status") for s in _cache.get("stocks", []) if isinstance(s, dict)}
+    growth = ({s["ticker"]: {"status": s.get("status"), "ogm": s.get("ogm")}
+               for s in _cache.get("stocks", []) if isinstance(s, dict)}
               if g_age is not None and g_age <= 4 else None)
     sell = ({s["ticker"]: s.get("status") for s in (_sell_cache.get("results") or []) if isinstance(s, dict)}
             if s_age is not None and s_age <= 7 else None)
