@@ -46,6 +46,10 @@ IV_SANITY   = (0.6, 1.6)   # its IV within this multiple of the chain's ATM IV, 
 MIN_DTE    = 30            # directional and squeeze trades never expire sooner
 HORIZONS = {
     # Growth signal: plays out over months → 4–9 months, an option that tracks the stock
+    # Every call (growth signal, the user's Bullish view): 12–16 months, an option that tracks the stock
+    # (the user's choice on 2026-11-30; was 4–9 months for growth, 2–5 for Bullish)
+    "leaps":   {"dte": (365, 490), "target": 425, "delta": 0.70, "delta_range": (0.55, 0.85)},
+    # 4–9 months: the fallback when no 12–16 month call is liquid
     "long":    {"dte": (120, 270), "target": 180, "delta": 0.70, "delta_range": (0.55, 0.85)},
     # Sell signal, or the user's own view
     "medium":  {"dte": (60, 150),  "target": 90,  "delta": 0.60, "delta_range": (0.45, 0.80)},
@@ -54,8 +58,8 @@ HORIZONS = {
 }
 INDICATIVE_DAYS = 3   # no quotes (before the open): last trades from up to this many days before the latest one
 INDICATIVE_MAX_AGE = 5   # …and only when that latest trade is at most this many days before the price data's day
-ALT_HORIZON = {"medium": "long", "long": "medium"}   # no liquid contract in one: look in the other
-HORIZON_TXT = {"medium": "2–5 mesecev", "long": "4–9 mesecev"}
+ALT_HORIZON = {"leaps": "long", "medium": "long", "long": "medium"}   # no liquid contract in one: look in this one
+HORIZON_TXT = {"leaps": "12–16 mesecev", "medium": "2–5 mesecev", "long": "4–9 mesecev"}
 EVENT_DAYS        = (1, 14)   # earnings this many days ahead allow an event straddle…
 EVENT_CHEAP_RATIO = 0.85      # …when the move priced in is at most this share of the past average
 EVENT_MIN_MOVES   = 4
@@ -298,9 +302,9 @@ def plan(view: str, growth_status, sell_status: str | None, row: dict | None,
     sig = (signal or {}).get("signal")
     base = {"event": ev}
     if view == "up":
-        return {**base, "view": "up", "horizon": "long" if up else "medium", "source": "user",
-                "reason": "Tvoje mnenje: rast. " + (f"Delnica je tudi v Growth Radarju ({growth_text(growth_status)}), "
-                                                    "zato rok 4–9 mesecev." if up else "Rok 2–5 mesecev.")}
+        return {**base, "view": "up", "horizon": "leaps", "source": "user",
+                "reason": "Tvoje mnenje: rast. Rok 12–16 mesecev." + (
+                    f" Delnica je tudi v Growth Radarju ({growth_text(growth_status)})." if up else "")}
     if view == "down":
         return {**base, "view": "down", "horizon": "medium", "source": "user",
                 "reason": "Tvoje mnenje: padec. Rok 2–5 mesecev." + (f" Sell Radar: {sell_status}." if down else "")}
@@ -311,9 +315,9 @@ def plan(view: str, growth_status, sell_status: str | None, row: dict | None,
         return {**base, "view": "move", "horizon": "squeeze", "source": "user",
                 "reason": "Tvoje mnenje: velik premik v katero koli smer. Straddle z rokom 6–10 tednov."}
     if up and not down:
-        return {**base, "view": "up", "horizon": "long", "source": "growth",
+        return {**base, "view": "up", "horizon": "leaps", "source": "growth",
                 "reason": (f"Delnica je v Growth Radarju: {growth_text(growth_status)}. Ta signal se razvija mesece, "
-                           "zato rok 4–9 mesecev in opcija, ki sledi delnici (delta okoli 0,70).")}
+                           "zato rok 12–16 mesecev in opcija, ki sledi delnici (delta okoli 0,70).")}
     if down and not up:
         return {**base, "view": "down", "horizon": "medium", "source": "sell",
                 "reason": f"Sell Radar: {sell_status}. Stava na padec z rokom 2–5 mesecev."}
@@ -628,7 +632,7 @@ def _warnings(ticker, legs, signal, row, as_of, structure, horizon, fx_live) -> 
                          "vrednost tudi ob ugodnem premiku. Razmisli o nakupu po objavi.")
             elif legs and date.fromisoformat(ed) < date.fromisoformat(legs[0]["expiry"]):
                 w.append(f"Pozicija bo odprta čez objavo earnings {_d(ed)}.")
-        elif horizon == "long":
+        elif horizon in ("leaps", "long"):
             w.append("Do roka bodo vmes objave earnings: ob njih IV pade, premik pa je lahko v katero koli smer.")
     if not fx_live:
         w.append("Tečaj EUR/USD ni bil dosegljiv: zneski v evrih so približni.")
