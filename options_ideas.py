@@ -56,6 +56,7 @@ HORIZONS = {
     # Squeeze: a straddle at the money
     "squeeze": {"dte": (45, 75),   "target": 60},
 }
+QUOTED_SHARE = 0.3    # an expiry counts as quoted when this share of its strikes near the price has a quote
 INDICATIVE_DAYS = 3   # no quotes (before the open): last trades from up to this many days before the latest one
 INDICATIVE_MAX_AGE = 5   # …and only when that latest trade is at most this many days before the price data's day
 ALT_HORIZON = {"leaps": "long", "medium": "long", "long": "medium"}   # no liquid contract in one: look in this one
@@ -366,14 +367,25 @@ def pick_expiries(expiries: list[str], trade_date: date, horizon: str, earnings_
 # CONTRACTS
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def _has_quotes(df: pd.DataFrame, spot: float) -> bool:
-    """Any two-sided quote within 15 % of the price? Before the open a few deep
-    in-the-money strikes keep weeks-old quotes (NVDA's Apr-2027 15 call on
-    2026-11-30) while the rest of the chain shows 0."""
+def _quoted_share(df: pd.DataFrame, spot: float) -> tuple[int, int]:
+    """(strikes within 15 % of the price, how many of them have a two-sided quote)."""
     if df is None or len(df) == 0 or "bid" not in df:
-        return False
+        return 0, 0
     near = (df["strike"] / spot - 1).abs() <= 0.15
-    return bool((near & (df["bid"].fillna(0) > 0) & (df["ask"].fillna(0) > 0)).any())
+    quoted = near & (df["bid"].fillna(0) > 0) & (df["ask"].fillna(0) > 0)
+    return int(near.sum()), int(quoted.sum())
+
+
+def _has_quotes(calls: pd.DataFrame, puts: pd.DataFrame, spot: float) -> bool:
+    """Is the market quoting this expiry? Before the open Yahoo shows 0 nearly
+    everywhere but leaves old quotes on a few strikes: deep in-the-money ones
+    (NVDA's Apr-2027 15 call, 2026-11-30) and, after a split, adjusted ones near the
+    money (BKNG's Jun-2027 151.6 / 152.4 … puts, last traded in October). So at
+    least QUOTED_SHARE of the strikes near the price must be quoted."""
+    n_c, q_c = _quoted_share(calls, spot)
+    n_p, q_p = _quoted_share(puts, spot)
+    n = n_c + n_p
+    return n > 0 and (q_c + q_p) / n >= QUOTED_SHARE
 
 
 def _last_session(*dfs) -> date | None:
@@ -451,7 +463,7 @@ def _chain(fetch, expiry: str, trade_date: date, spot: float, r: float):
     calls, puts = ch
     dte = (date.fromisoformat(expiry) - trade_date).days
     T = dte / 365.0
-    if _has_quotes(calls, spot) or _has_quotes(puts, spot):
+    if _has_quotes(calls, puts, spot):
         m = vol.chain_metrics(calls, puts, spot, T, r)
         F = m["forward"] if m else spot * math.exp(r * T)
         oi_known = sum(_int(x) for df in (calls, puts) for x in df.get("openInterest", [])) > 0
@@ -785,6 +797,173 @@ def build(ticker: str, plan_: dict, row: dict | None, signal: dict | None, as_of
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# DEBIT SPREADS (2026-11-30: the user asked for them next to the single option,
+# with their own strikes, e.g. BKNG 180/230): buy one option, sell a further
+# out-of-the-money one in the same expiry. Cheaper, less hurt by dear IV, profit
+# capped at the sold strike. Bull call spread for a rise, bear put spread for a fall.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+SPREAD_LONG_DELTA = 0.60            # the bought leg, auto pick…
+SPREAD_LONG_RANGE = (0.40, 0.80)    # …within this |delta|
+SPREAD_TP_SHARE   = 0.75            # take profit at 75 % of the maximum profit
+SPREAD_STOP       = 0.50            # stop when the spread has lost half its cost
+SPREAD_DAYS_LEFT  = 21
+
+
+def build_spread(ticker: str, view: str, row: dict, as_of: str, settings: dict | None, r: float, source,
+                 expiry: str | None = None, horizon: str | None = None, buy: float | None = None,
+                 sell: float | None = None, fx: tuple[float, bool] | None = None) -> dict:
+    """A debit spread for view up (calls) or down (puts) in one expiry. buy / sell:
+    the user's strikes; without them the bought leg sits nearest 0.60 delta and the
+    sold one nearest the price one standard deviation away at expiry."""
+    settings = {**DEFAULT_SETTINGS, **(settings or {})}
+    call = view == "up"
+    kind = "bull_call" if call else "bear_put"
+    out = {"kind": kind, "view": view, "verdict": "avoid", "reasons": [], "legs": [], "strikes": [],
+           "expiry": expiry, "contracts": 0, "warnings": []}
+    trade_date = date.fromisoformat(as_of)
+    spot = float(row["close"])
+    expiries, fetch = source(ticker)
+    if not expiries:
+        out["reasons"].append("Yahoo za to delnico ne vrne opcij.")
+        return out
+    if expiry not in expiries:
+        hz = horizon or ("leaps" if call else "medium")
+        order = pick_expiries(expiries, trade_date, hz) or pick_expiries(expiries, trade_date, ALT_HORIZON.get(hz, "long"))
+        expiry = order[0] if order else None
+    if not expiry:
+        out["reasons"].append("Ni primernega roka zapadlosti.")
+        return out
+    out["expiry"] = expiry
+    got = _chain(fetch, expiry, trade_date, spot, r)
+    if got is None:
+        out["reasons"].append("Yahoo za ta rok ne vrne verige opcij.")
+        return out
+    calls, puts, dte, T, F, atm, oi_known, since = got
+    quotes = {q["strike"]: dict(q, atm_iv=atm, oi_known=oi_known)
+              for q in _quotes(calls if call else puts, F, T, r, call, expiry, dte, since)}
+    liquid = {k for k, q in quotes.items() if _liquid(q, atm, oi_known)}
+    out["strikes"] = [{"strike": k, "mid": round(q["mid"], 2), "delta": round(q["delta"], 2), "liquid": k in liquid}
+                      for k, q in sorted(quotes.items())]
+    if not quotes:
+        out["reasons"].append(CLOSED if since is not None else ILLIQUID)
+        return out
+    if buy is not None or sell is not None:
+        if buy not in quotes or sell not in quotes:
+            missing = [f"{k:g}" for k in (buy, sell) if k not in quotes]
+            out["reasons"].append(f"Za strike {', '.join(missing)} v tem roku ni cene.")
+            return out
+        if (buy >= sell) if call else (buy <= sell):
+            out["reasons"].append("Pri bull call spreadu kupiš nižji strike in prodaš višjega."
+                                  if call else "Pri bear put spreadu kupiš višji strike in prodaš nižjega.")
+            return out
+        long_q, short_q = quotes[buy], quotes[sell]
+    else:
+        lo, hi = SPREAD_LONG_RANGE
+        cand = [q for k, q in quotes.items() if k in liquid and lo <= abs(q["delta"]) <= hi]
+        if not cand:
+            out["reasons"].append(CLOSED if since is not None and not liquid else ILLIQUID)
+            return out
+        long_q = min(cand, key=lambda q: abs(abs(q["delta"]) - SPREAD_LONG_DELTA))
+        sd = (atm or long_q["iv"]) * math.sqrt(T)
+        target = F * math.exp(sd if call else -sd)
+        beyond = [q for k, q in quotes.items() if k in liquid and (k > long_q["strike"] if call else k < long_q["strike"])]
+        if not beyond:
+            out["reasons"].append("Za prodano nogo ni likvidnega strika dlje od kupljenega.")
+            return out
+        # the sold strike nearest that price among the spreads one trade can afford
+        # and that can win at least what they cost; else the nearest (shown as too dear)
+        cap_usd0 = trade_cap_eur(settings) * (fx or eurusd())[0]
+        fits = [q for q in beyond
+                if 0 < (long_q["mid"] - q["mid"]) * 100 <= cap_usd0
+                and abs(q["strike"] - long_q["strike"]) >= 2 * (long_q["mid"] - q["mid"])]
+        short_q = min(fits or beyond, key=lambda q: abs(q["strike"] - target))
+    debit = long_q["mid"] - short_q["mid"]
+    if debit <= 0:
+        out["reasons"].append("Cene teh dveh pogodb niso smiselne (prodana je dražja od kupljene): preveri ju v IBKR.")
+        return out
+    k1, k2 = long_q["strike"], short_q["strike"]
+    width = abs(k2 - k1)
+    max_profit = width - debit
+    rate_fx, fx_live = fx or eurusd()
+    cap_eur = trade_cap_eur(settings)
+    cap_usd = cap_eur * rate_fx
+    contracts = min(MAX_CONTRACTS, int(cap_usd // (debit * 100)))
+    be = k1 + debit if call else k1 - debit
+    p_be = _p_above(F, be, T, long_q["iv"])
+    pop = p_be if call else 1 - p_be
+    n = max(contracts, 1)
+
+    def price(q, t, fwd):
+        return vol.black_price(fwd, q["strike"], t, r, q["iv"], call)
+
+    day = 1 / 365
+    theta = ((price(long_q, max(T - day, day / 24), F) - price(long_q, T, F))
+             - (price(short_q, max(T - day, day / 24), F) - price(short_q, T, F))) * 100
+    sdev = (atm or long_q["iv"]) * math.sqrt(T)
+    k_ = min(0.6, max(0.25, 2.5 * sdev))
+    lo_p, hi_p = spot * (1 - k_), spot * (1 + k_)
+    lo_p, hi_p = (lo_p, max(hi_p, k2 * 1.12)) if call else (min(lo_p, k2 * 0.88), hi_p)
+    prices = [lo_p + (hi_p - lo_p) * i / 60 for i in range(61)]
+
+    def at_expiry(S):
+        v = (max(0.0, S - k1) - max(0.0, S - k2)) if call else (max(0.0, k1 - S) - max(0.0, k2 - S))
+        return (v - debit) * 100 * n
+
+    def halfway(S):
+        fwd = F * S / spot
+        return (price(long_q, T / 2, fwd) - price(short_q, T / 2, fwd) - debit) * 100 * n
+
+    tp, sl = debit + SPREAD_TP_SHARE * max_profit, debit * (1 - SPREAD_STOP)
+    close_by = date.fromisoformat(expiry) - timedelta(days=SPREAD_DAYS_LEFT)
+    while close_by.weekday() >= 5:
+        close_by -= timedelta(days=1)
+    total_usd = debit * 100 * contracts
+    reasons = []
+    if contracts < 1:
+        reasons.append(f"En spread stane {_eur(debit * 100 / rate_fx)}, tvoje pravilo pa dovoli največ "
+                       f"{_eur(cap_eur)} na posel.")
+    warnings = ["Za spread potrebuješ v IBKR dovoljenje za trgovanje s spreadi (višja stopnja opcij)."]
+    if any(q.get("indicative") for q in (long_q, short_q)):
+        warnings.insert(0, "Borza je zaprta in Yahoo trenutno ne daje ponudb, zato sta ceni zadnja posla in "
+                           "izračun okviren. Po odprtju borze ob 15.30 preveri neto ceno v IBKR.")
+    for q in (long_q, short_q):
+        if q.get("indicative"):
+            continue
+        if q["strike"] not in liquid:
+            warnings.append(f"{_leg_label(ticker, q)} ni likvidna (razmik ali malo odprtih pogodb): neto ceno "
+                            "postavi na sredino in bodi potrpežljiv.")
+        elif q["spread"] > 0.05:
+            warnings.append(f"Razmik med bid in ask pri {_leg_label(ticker, q)} je {_pct(q['spread'], 0)}.")
+    if contracts and total_usd / rate_fx > float(settings["max_loss_eur"]):
+        warnings.append(f"Ta posel stane {_eur(total_usd / rate_fx)}, več kot je tvoja največja izguba "
+                        f"({_eur(float(settings['max_loss_eur']))}).")
+    label = "call" if call else "put"
+    out.update(
+        verdict="buy" if contracts >= 1 else "avoid", reasons=reasons, dte=dte,
+        legs=[dict(_leg_out(long_q), side="buy"), dict(_leg_out(short_q), side="sell")],
+        buy=k1, sell=k2, debit=round(debit, 4), width=width, contracts=contracts,
+        per_spread_usd=round(debit * 100, 2), per_spread_eur=round(debit * 100 / rate_fx, 2),
+        total_usd=round(total_usd, 2), total_eur=round(total_usd / rate_fx, 2),
+        max_profit_usd=round(max_profit * 100 * n, 2), max_profit_eur=round(max_profit * 100 * n / rate_fx, 2),
+        ratio=round(max_profit / debit, 2), breakeven=round(be, 2), breakeven_move=round(be / spot - 1, 4),
+        pop=round(min(max(pop, 0.0), 1.0), 3), theta_day_usd=round(theta, 2), eurusd=round(rate_fx, 4),
+        spot=spot, indicative=any(q.get("indicative") for q in (long_q, short_q)), cap_eur=cap_eur,
+        payoff={"prices": [round(p, 2) for p in prices], "contracts": n,
+                "expiry": [round(at_expiry(S), 2) for S in prices],
+                "halfway": [round(halfway(S), 2) for S in prices], "halfway_days": round(T * 365 / 2)},
+        exit={"tp_value": round(tp, 2), "sl_value": round(sl, 2), "close_by": close_by.isoformat(),
+              "text": [f"Cilj: zapri spread, ko je vreden {_usd(tp)} ({SPREAD_TP_SHARE * 100:.0f} % največjega "
+                       f"dobička; največ je vreden {_usd(width)}).",
+                       f"Stop: zapri, če njegova vrednost pade na {_usd(sl)} (−{SPREAD_STOP * 100:.0f} %).",
+                       f"Čas: zapri najkasneje {_d(close_by)}, {SPREAD_DAYS_LEFT} dni pred rokom.",
+                       "Zapiraš z enim nalogom za cel spread, ne nogo po nogo."]},
+        warnings=warnings,
+        name=f"{ticker} {f'{k1:g}'.replace('.', ',')}/{f'{k2:g}'.replace('.', ',')} {label} spread")
+    return out
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # THE STOCK PAGE
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -899,7 +1078,28 @@ def idea_for(ticker: str, view: str, settings: dict | None, growth_status,
     if iv_from and out.get("legs"):
         out["warnings"] = [f"IV in signal sta z zadnjega posnetega dne ({_d(iv_from)}), ker Yahoo zdaj ne daje "
                            "cen opcij."] + out.get("warnings", [])
+    if out.get("view") in ("up", "down"):
+        try:
+            out["spread"] = build_spread(ticker, out["view"], row, as_of, settings, _latest_rate(), cached_source,
+                                         expiry=(out.get("legs") or [{}])[0].get("expiry"), horizon=out.get("horizon"))
+        except Exception as e:                       # the single-option idea must not fail because of it
+            print(f"[IDEAS] {ticker} spread: {type(e).__name__}: {e}")
+            out["spread"] = None
     return out
+
+
+def spread_for(ticker: str, view: str, settings: dict | None, expiry: str | None, buy: float | None,
+               sell: float | None, min_mcap: float) -> dict:
+    """The stock page's spread with the user's own strikes (or the auto ones)."""
+    ticker = ticker.upper().strip()
+    view = "down" if view == "down" else "up"
+    live = vol.live_snapshot(ticker, min_mcap)
+    row = live.get("row")
+    if not row:
+        return {"verdict": "avoid", "reasons": ["Za to delnico ni dovolj podatkov o cenah."], "legs": [], "strikes": []}
+    row, _ = with_recorded_iv(ticker, row)
+    return build_spread(ticker, view, row, live.get("trade_date") or row["date"], settings, _latest_rate(),
+                        cached_source, expiry=expiry, buy=buy, sell=sell)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

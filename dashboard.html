@@ -371,6 +371,10 @@ tbody td{padding:6px 10px;vertical-align:middle}
 .acct-card .inp{width:100%}
 .acct-card .mt{display:block;line-height:1.6;margin-bottom:12px}
 .acct-msg{font-size:12px;margin-top:8px;min-height:16px}
+.idea-spread{margin-top:20px;padding-top:16px;border-top:1px solid var(--border)}
+.spread-pick{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+.spread-pick label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted)}
+.spread-pick select{min-width:170px}
 .tn-user .tn-dd{left:auto;right:0;min-width:210px}
 .tn-user.open .tn-dd{display:block}
 .tn-pend{display:inline-block;min-width:18px;padding:1px 5px;border-radius:9px;background:var(--red);color:#fff;font-size:10px;font-weight:800;text-align:center;margin-left:5px;line-height:1.4}
@@ -3574,7 +3578,8 @@ function openStockVol(t){_openVolTabAfterAnalyze=true;openStock(t);}
 function _svReset(){
   _svTicker=null;
   if(_svChart){_svChart.destroy();_svChart=null;}
-  _ideaView='auto';_ideaReq++;
+  _ideaView='auto';_ideaReq++;_spCtx=null;
+  if(_spChart){_spChart.destroy();_spChart=null;}
   if(_ideaChart){_ideaChart.destroy();_ideaChart=null;}
   const b=document.getElementById('sv-body');
   if(b)b.innerHTML='<div class="mt" style="padding:20px 0">Options and volatility load when you open this tab.</div>';
@@ -3776,6 +3781,73 @@ async function userAction(id,action,name){
    /api/vol/{ticker}/idea?view=…: single options only (a call, a put or a
    straddle), sized with the user's settings, or "ne kupuj" with the reasons. */
 let _ideaView='auto',_ideaChart=null,_ideaReq=0;
+/* ── Debit spread under the idea: GET /api/vol/{t}/spread?view=&expiry=&buy=&sell= ── */
+let _spChart=null,_spCtx=null;
+function _spBox(d){return d.spread?'<div class="idea-spread" id="idea-spread-box"></div>':'';}
+function _spInit(d){
+  if(!d.spread)return;
+  _spCtx={t:d.ticker,view:d.view,expiry:d.spread.expiry};
+  renderSpread(d.spread);
+}
+async function loadSpread(){
+  const c=_spCtx,res=document.getElementById('sp-result');if(!c||!res)return;
+  const b=document.getElementById('sp-buy').value,s=document.getElementById('sp-sell').value;
+  res.innerHTML='<div class="mt" style="padding:8px 0"><span class="spin"></span>Calculating&hellip;</div>';
+  try{
+    const r=await fetch(API+`/api/vol/${encodeURIComponent(c.t)}/spread?view=${c.view}&expiry=${c.expiry||''}&buy=${b}&sell=${s}`,{signal:AbortSignal.timeout(90000)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    renderSpread(await r.json(),true);
+  }catch(e){res.innerHTML='<div class="alert ae">Spreada ni bilo mogoče izračunati — '+e.message+'</div>';}
+}
+function renderSpread(s,keepPick){
+  const box=document.getElementById('idea-spread-box');if(!box||!s)return;
+  if(_spChart){_spChart.destroy();_spChart=null;}
+  const call=s.kind==='bull_call',n=s.contracts||0;
+  if(!keepPick||!document.getElementById('sp-result')){
+    const opts=(s.strikes||[]).map(x=>`<option value="${x.strike}">${_strike(x.strike)} · ${_usd(x.mid)}${x.liquid?'':' · wide'}</option>`).join('');
+    box.innerHTML=`<div class="idea-hdr"><h3>${call?'Bull call spread':'Bear put spread'}${s.expiry?' · '+fmtDateSl(s.expiry):''}</h3></div>
+      <div class="idea-why">Kupiš en ${call?'call':'put'} in hkrati prodaš drugega, bolj oddaljenega, z istim rokom. Prodana opcija zniža ceno in vpliv drage IV, dobiček pa je omejen pri prodanem striku. Strika lahko izbereš sam${call?' (kupiš nižjega, prodaš višjega)':' (kupiš višjega, prodaš nižjega)'}.</div>
+      ${opts?`<div class="spread-pick"><label>Buy strike<select class="inp" id="sp-buy">${opts}</select></label><label>Sell strike<select class="inp" id="sp-sell">${opts}</select></label><button class="btn" onclick="loadSpread()">Calculate</button></div>`:''}
+      <div id="sp-result"></div>`;
+    if(s.buy!=null){const b=document.getElementById('sp-buy'),se=document.getElementById('sp-sell');if(b)b.value=String(s.buy);if(se)se.value=String(s.sell);}
+  }
+  const res=document.getElementById('sp-result');
+  if(!(s.legs||[]).length){res.innerHTML=`<div class="idea-verdict avoid"><span class="badge br" style="font-size:11px">DON'T BUY</span><span style="font-weight:600">${(s.reasons||[]).join(' ')}</span></div>`;return;}
+  const buy=s.verdict==='buy';
+  const verdict=buy
+    ?`<div class="idea-verdict buy"><span class="badge bg" style="font-size:11px">BUY</span>${s.indicative?'<span class="badge by" style="font-size:11px">INDICATIVE</span>':''}<span>${n}× ${s.name} · ${fmtDateSl(s.expiry)}</span><span class="mt" style="font-weight:400">total ${_eur(s.total_eur)} (${_usd(s.total_usd,0)})</span></div>`
+    :`<div class="idea-verdict avoid"><span class="badge br" style="font-size:11px">DON'T BUY</span><span>${s.name}</span></div><div class="idea-why"><ul>${(s.reasons||[]).map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+  const rows=s.legs.map(l=>`<tr><td><b>${l.side==='buy'?'Buy':'Sell'}</b></td><td><span class="tt">${_legName(_spCtx.t,l)}</span></td>
+    <td>${_usd(l.bid)}</td><td>${_usd(l.ask)}</td><td><b>${_usd(l.mid)}</b></td><td>${_n(l.iv*100)}&nbsp;%</td><td>${_n(l.delta,2)}</td></tr>`).join('');
+  const k=Math.max(n,1);
+  const cards=[
+    _svCard('Cost = max loss',n?_eur(s.total_eur):'—',`${n?n+' × ':'1 spread '}${_eur(s.per_spread_eur)} (net ${_usd(s.debit)})`),
+    _svCard('Max profit',_eur(s.max_profit_eur),`${_n(s.ratio,1)}× the cost, at ${_usd(s.sell)} or ${call?'above':'below'}`),
+    _svCard('Breakeven at expiry',_usd(s.breakeven),(s.breakeven_move>=0?'+':'')+_n(s.breakeven_move*100)+'&nbsp;% from the current price'),
+    _svCard('Chance of profit at expiry',Math.round(s.pop*100)+'&nbsp;%','implied by option prices'),
+    _svCard('Time decay',_usd(Math.abs(s.theta_day_usd)*k)+' / day','if the stock does not move')];
+  res.innerHTML=verdict+`<div class="tw" style="margin-bottom:12px"><table class="t-stick"><thead><tr><th>Side</th><th>Contract</th><th>Bid</th><th>Ask</th><th>Mid</th><th>IV</th><th>Delta</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="idea-grid">${cards.join('')}</div>
+    <div class="idea-cols">
+      <div class="idea-box"><h4>How to buy</h4><ul><li>V IBKR en kombiniran nalog (spread / combo): kupi ${_legName(_spCtx.t,s.legs[0])}, prodaj ${_legName(_spCtx.t,s.legs[1])}.</li>
+        <li>Limit na neto ceno okoli ${_usd(s.debit)} za spread${s.indicative?' (okvirno: po odprtju borze preveri sredino)':''}; ${n?`${n} ${_pogodb(n)}`:'—'}.</li></ul></div>
+      <div class="idea-box"><h4>When to sell</h4><ul>${((s.exit||{}).text||[]).map(x=>`<li>${x}</li>`).join('')}</ul></div>
+    </div>
+    <div class="chart-wrap" style="margin:14px 0 0"><div class="chart-title"><span>Profit or loss in € by stock price (now ${_usd(s.spot)})</span></div><div class="ch220"><canvas id="spread-chart"></canvas></div></div>
+    ${(s.warnings||[]).length?`<div class="idea-box idea-warn"><h4>Watch out</h4><ul>${s.warnings.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}`;
+  const p=s.payoff,fx=s.eurusd||1,toE=v=>v/fx,cv=document.getElementById('spread-chart');
+  if(!cv||!p)return;
+  _spChart=new Chart(cv,{type:'line',data:{labels:p.prices.map(x=>x.toFixed(2)),datasets:[
+    {label:'At expiry',data:p.expiry.map(toE),borderColor:'#60a5fa',borderWidth:1.8,pointRadius:0,tension:0,
+     fill:{target:'origin',above:'rgba(74,222,128,.10)',below:'rgba(248,113,113,.10)'}},
+    {label:`In ${p.halfway_days} days`,data:p.halfway.map(toE),borderColor:'#fbbf24',borderWidth:1.2,borderDash:[5,4],pointRadius:0,tension:.2}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
+      plugins:{legend:{labels:{color:'#94a3b8',boxWidth:12,font:{size:10}}},
+        tooltip:{callbacks:{title:c=>'Stock price '+c[0].label.replace('.',',')+' $',label:c=>`${c.dataset.label}: ${Math.round(c.parsed.y).toLocaleString('sl-SI')} €`}}},
+      scales:{x:{ticks:{color:'#64748b',maxTicksLimit:7,maxRotation:0,font:{size:10},callback:function(v){return Math.round(+this.getLabelForValue(v))+' $';}},grid:{color:'rgba(255,255,255,.04)'}},
+        y:{ticks:{color:'#64748b',font:{size:10},callback:v=>Math.round(v).toLocaleString('sl-SI')+' €'},
+           grid:{color:c=>c.tick&&c.tick.value===0?'rgba(255,255,255,.28)':'rgba(255,255,255,.05)'}}}}});
+}
 const IDEA_VIEWS=[['auto','Auto'],['up','Bullish'],['down','Bearish'],['move','Big Move']];
 const STRUCT_TXT={call:'buy a call',put:'buy a put',straddle:'straddle (call + put)'};
 const _strike=k=>String(k).replace('.',',');
@@ -3821,10 +3893,10 @@ function renderIdea(d){
       +`<span class="mt" style="font-weight:400">total ${_eur(d.total_eur)} (${_usd(d.total_usd,0)})</span></div>`
     :`<div class="idea-verdict avoid"><span class="badge br" style="font-size:11px">DON'T BUY</span><span>${STRUCT_TXT[d.structure]||''}</span></div>`;
   h+=`<div class="idea-why"><b>Zakaj:</b> ${d.reason||''}${!buy&&(d.reasons||[]).length?`<ul>${d.reasons.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}</div>`;
-  if(!legs.length){box.innerHTML=h+_ideaFoot(rules);return;}
+  if(!legs.length){box.innerHTML=h+_spBox(d)+_ideaFoot(rules);_spInit(d);return;}
   const body=_ideaBody(d,t,legs,n);
-  box.innerHTML=h+(buy?body:`<details id="idea-det"><summary>The contract it would otherwise pick</summary>${body}</details>`)+_ideaFoot(rules);
-  _ideaDraw(d);
+  box.innerHTML=h+(buy?body:`<details id="idea-det"><summary>The contract it would otherwise pick</summary>${body}</details>`)+_spBox(d)+_ideaFoot(rules);
+  _ideaDraw(d);_spInit(d);
 }
 function _ideaBody(d,t,legs,n){
   const k=Math.max(n,1),straddle=legs.length===2;

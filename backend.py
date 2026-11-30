@@ -1740,6 +1740,15 @@ def vol_idea(ticker: str, request: Request, view: str = "auto"):
                           MIN_MARKET_CAP)
 
 
+@app.get("/api/vol/{ticker}/spread")
+def vol_spread(ticker: str, request: Request, view: str = "up", expiry: Optional[str] = None,
+               buy: Optional[float] = None, sell: Optional[float] = None):
+    """Stock page, Trade Idea: a debit spread (bull call for view=up, bear put for
+    down) with the user's strikes, sized with the user's settings."""
+    user = getattr(request.state, "user", None) or {}
+    return ideas.spread_for(ticker, view, user.get("settings"), expiry, buy, sell, MIN_MARKET_CAP)
+
+
 @app.get("/api/ideas/journal")
 def ideas_journal():
     """Dnevnik predlogov: every trade idea the daily run opened, valued daily
