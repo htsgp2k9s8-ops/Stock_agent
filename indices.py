@@ -45,13 +45,22 @@ PRICE_START  = "2005-01-01"     # so the 200-week average already exists in 2010
 MAX_FAILED_SHARE = 0.10         # a build with more failed Yahoo calls than this is not saved
 
 INDICES = [
-    {"key": "ndx", "symbol": "^NDX",   "name": "Nasdaq 100",   "country": "us"},
-    {"key": "spx", "symbol": "^GSPC",  "name": "S&P 500",      "country": "us"},
-    {"key": "dji", "symbol": "^DJI",   "name": "Dow Jones 30", "country": "us"},
-    {"key": "dax", "symbol": "^GDAXI", "name": "DAX 40",       "country": "de"},
+    {"key": "ndx",  "symbol": "^NDX",   "name": "Nasdaq 100",   "country": "us"},
+    {"key": "spx",  "symbol": "^GSPC",  "name": "S&P 500",      "country": "us"},
+    {"key": "dji",  "symbol": "^DJI",   "name": "Dow Jones 30", "country": "us"},
+    {"key": "dax",  "symbol": "^GDAXI", "name": "DAX 40",       "country": "de"},
+    # Added 2026-12-01 (the user: a Chinese and a Japanese index). Hang Seng for
+    # China: Yahoo has no history for the CSI 300, and the Shanghai Composite's
+    # ~2,000 members have no usable EPS there. Member EPS for both reach 2014.
+    {"key": "n225", "symbol": "^N225",  "name": "Nikkei 225",   "country": "jp"},
+    {"key": "hsi",  "symbol": "^HSI",   "name": "Hang Seng",    "country": "hk"},
 ]
 # A fetched member list outside these sizes is a broken source, not the index
-_EXPECTED_SIZE = {"ndx": (98, 104), "spx": (495, 510), "dji": (29, 31), "dax": (39, 41)}
+_EXPECTED_SIZE = {"ndx": (98, 104), "spx": (495, 510), "dji": (29, 31), "dax": (39, 41),
+                  "n225": (224, 226), "hsi": (70, 110)}
+_US_LISTS = {"ndx", "spx", "dji"}           # their symbols need Yahoo's share-class form (BRK.B → BRK-B)
+CURRENCY_FILE = "index_currency.json"       # each member's trading and reporting currency
+CURRENCY_MAX_AGE_DAYS = 90
 
 _BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                "(KHTML, like Gecko) Chrome/124 Safari/537.36")
@@ -198,11 +207,35 @@ def _fetch_wiki(page: str) -> tuple[list[str], str]:
     return wiki_symbols(html), f"Wikipedia ({page.replace('_', ' ')})"
 
 
+def nikkei_codes(html: str) -> list[str]:
+    """Stock codes in Nikkei's component table: four characters, the newest with a
+    letter (285A = Kioxia)."""
+    return re.findall(r"<td[^>]*>\s*([0-9]{3}[0-9A-Z])\s*</td>", html)
+
+
+def _fetch_n225() -> tuple[list[str], str]:
+    html = _get("https://indexes.nikkei.co.jp/en/nkave/index/component?idx=nk225", _BROWSER_UA).decode("utf-8", "replace")
+    return [f"{c}.T" for c in nikkei_codes(html)], "Nikkei (indexes.nikkei.co.jp)"
+
+
+def hk_symbol(entry: str) -> str | None:
+    """"SEHK: 5" → "0005.HK" (Yahoo pads Hong Kong codes to four digits)."""
+    m = re.search(r"(\d{1,5})", entry)
+    return f"{int(m.group(1)):04d}.HK" if m else None
+
+
+def _fetch_hsi() -> tuple[list[str], str]:
+    html = _get("https://en.wikipedia.org/wiki/Hang_Seng_Index", _WIKI_UA).decode("utf-8")
+    return [s for s in (hk_symbol(e) for e in wiki_symbols(html)) if s], "Wikipedia (Hang Seng Index)"
+
+
 _FETCHERS = {
     "ndx": _fetch_ndx,
     "spx": lambda: _fetch_wiki("List_of_S%26P_500_companies"),
     "dji": _fetch_dji,
     "dax": lambda: _fetch_wiki("DAX"),
+    "n225": _fetch_n225,
+    "hsi": _fetch_hsi,
 }
 
 
@@ -236,7 +269,7 @@ def refresh_members(force: bool = False) -> dict:
                 continue
         try:
             raw, source = fetch()
-            tickers = sorted({t if key == "dax" else _yahoo_symbol(t) for t in raw})
+            tickers = sorted({_yahoo_symbol(t) if key in _US_LISTS else t for t in raw})
             lo, hi = _EXPECTED_SIZE[key]
             if not lo <= len(tickers) <= hi:
                 raise ValueError(f"{len(tickers)} members, expected {lo}-{hi}")
@@ -298,10 +331,57 @@ def weekly_pe(close: pd.Series, eps: pd.Series, stale_days: int = 200) -> pd.Ser
     return pd.Series(close.values / values, index=weeks)
 
 
-def _member_pe(ticker: str) -> pd.Series | None:
+def currencies(tickers: list[str]) -> dict[str, dict]:
+    """{ticker: {"trade", "report", "at"}}: the currency a stock trades in and the
+    one it reports in (Yahoo's info), kept in CURRENCY_FILE for
+    CURRENCY_MAX_AGE_DAYS, so only new or old entries cost a call."""
+    saved = _load_json(CURRENCY_FILE)
+    now = datetime.now(timezone.utc)
+    changed = False
+    for t in tickers:
+        old = saved.get(t)
+        if old and (now - datetime.fromisoformat(old["at"])).days < CURRENCY_MAX_AGE_DAYS:
+            continue
+        info = dp._yf_call(lambda t=t: dp.yf.Ticker(t).info, timeout=20, default=None) or {}
+        trade, report = info.get("currency"), info.get("financialCurrency")
+        if trade:
+            saved[t] = {"trade": trade, "report": report or trade, "at": now.isoformat(timespec="seconds")}
+            changed = True
+    if changed:
+        _save_json(CURRENCY_FILE, saved)
+    return saved
+
+
+def fx_series(cache: dict, report: str, trade: str) -> pd.Series | None:
+    """Daily rate report→trade currency (Yahoo "CNYHKD=X"), once per build."""
+    pair = f"{report}{trade}"
+    if pair not in cache:
+        df = dp.get_history_daily(f"{pair}=X", start="2008-01-01")
+        s = df["Close"].dropna() if df is not None and not df.empty else None
+        if s is not None:
+            s.index = pd.DatetimeIndex(s.index).normalize()
+            s = s[~s.index.duplicated(keep="last")].sort_index()
+        cache[pair] = s if s is not None and len(s) else None
+    return cache[pair]
+
+
+def in_trade_currency(eps: pd.Series, fx: pd.Series) -> pd.Series:
+    """EPS reported in another currency, at the rate of each report's day (the last
+    rate on or before it). Tencent reports in yuan and trades in Hong Kong dollars;
+    ASML reports in euros and trades in dollars."""
+    rate = fx.asof(pd.DatetimeIndex(eps.index))
+    return (eps * rate.values).dropna()
+
+
+def _member_pe(ticker: str, fx: pd.Series | None = None) -> pd.Series | None:
     eps = dp.get_reported_eps(ticker)
     if eps.empty:
         return None
+    if fx is not None:
+        eps.index = pd.DatetimeIndex(eps.index).normalize()
+        eps = in_trade_currency(eps, fx)
+        if eps.empty:
+            return None
     px = dp.get_history_weekly(ticker, start=PE_START, raw=True)
     if px is None or px.empty or "Close" not in px:
         return None
@@ -346,10 +426,21 @@ def build_pe() -> dict | None:
         tickers = sorted({t for m in members.values() for t in m["tickers"]})
         print(f"[INDEX] Building median P/E for {len(members)} indices, {len(tickers)} stocks…")
         series: dict[str, pd.Series] = {}
+        converted = 0
         with dp.patient_yahoo() as stats:
+            cur = currencies(tickers)
+            fx_cache: dict = {}
             for i, t in enumerate(tickers, 1):
+                c = cur.get(t) or {}
+                fx = None
+                if c.get("report") and c.get("trade") and c["report"] != c["trade"]:
+                    fx = fx_series(fx_cache, c["report"], c["trade"])
+                    if fx is None:                       # no rate: unconverted EPS would skew the median
+                        print(f"[INDEX] {t}: no {c['report']}{c['trade']} rate, left out")
+                        continue
+                    converted += 1
                 try:
-                    s = _member_pe(t)
+                    s = _member_pe(t, fx)
                 except Exception as e:
                     print(f"[INDEX] {t}: {e}")
                     s = None
@@ -364,9 +455,10 @@ def build_pe() -> dict | None:
         pe = pd.DataFrame(series).sort_index()
         out = {
             "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "stocks_with_pe": len(series), "stocks": len(tickers),
+            "stocks_with_pe": len(series), "stocks": len(tickers), "eps_converted": converted,
             "yahoo_calls": stats["calls"], "yahoo_failed": stats["failed"],
             "indices": {k: {**median_series(pe, m["tickers"]), "members": len(m["tickers"]),
+                            "with_pe": sum(1 for t in m["tickers"] if t in series),
                             "source": m["source"], "members_fetched_at": m["fetched_at"]}
                         for k, m in members.items()},
         }
@@ -493,6 +585,7 @@ def overview() -> dict:
         pe = pe_file.get("indices", {}).get(ix["key"], {})
         item["pe"] = {"dates": pe.get("dates", []), "median_pe": pe.get("median_pe", []),
                       "count": pe.get("count", []), "source": pe.get("source"),
+                      "members_total": pe.get("members"), "with_pe": pe.get("with_pe"),
                       **pe_summary(pe)}
         out.append(item)
     data = {"indices": out, "pe_built_at": pe_file.get("built_at"),
