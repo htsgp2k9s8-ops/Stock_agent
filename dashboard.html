@@ -1090,7 +1090,7 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
         </div>
         <div id="ov-msg"></div>
         <div class="ov-grid" id="ov-grid"></div>
-        <div class="ov-note"><b>Kako brati.</b> Grafi so tedenski od leta 2010. Rumena črtkana črta je 50-tedensko, rdeča 200-tedensko drseče povprečje. Indeks nad obema in 50w nad 200w pomeni rastoč trend. <b>Mediana P/E</b> je srednja vrednost razmerja cena / dobiček zadnjih 12 mesecev med <i>današnjimi</i> člani indeksa (Yahoojev poročani, večinoma prilagojeni EPS). Člani z izgubo štejejo izven mediane. Ker so za vso zgodovino uporabljeni današnji člani, podjetja, ki so indeks zapustila, v preteklosti manjkajo. Mediana je zato bolj primerna za primerjavo s samo seboj kot za točno vrednost. Izračun se osveži enkrat tedensko.</div>
+        <div class="ov-note"><b>Kako brati.</b> Grafi so tedenski od leta 2010. Rumena črtkana črta je 50-tedensko, rdeča 200-tedensko drseče povprečje. Indeks nad obema in 50w nad 200w pomeni rastoč trend. <b>Mediana P/E</b> je srednja vrednost razmerja cena / dobiček zadnjih 12 mesecev med <i>današnjimi</i> člani indeksa (Yahoojev poročani, večinoma prilagojeni EPS). Člani z izgubo štejejo izven mediane. Ker so za vso zgodovino uporabljeni današnji člani, podjetja, ki so indeks zapustila, v preteklosti manjkajo. Mediana je zato bolj primerna za primerjavo s samo seboj kot za točno vrednost. Pri Nikkei 225 se mediana začne konec leta 2010. Za Hang Seng Yahoo nima podatkov o dobičkih skoraj polovice članov, zato mediane ni. Podjetja, ki poročajo v drugi valuti, kot trgujejo (Tencent v juanih, ASML v evrih), so preračunana po tečaju na dan poročila. Izračun se osveži enkrat tedensko.</div>
       </div>
       <div class="ov-side">
         <div class="market-panel">
@@ -3368,7 +3368,7 @@ function renderTrainStatus(d){
 function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 /* ═══ OVERVIEW (landing page) ════════════════════════════════════════════════
-   /api/overview (indices.py): Nasdaq 100, S&P 500, Dow Jones 30, DAX 40 with
+   /api/overview (indices.py): Nasdaq 100, S&P 500, Dow Jones 30, DAX 40, Nikkei 225, Hang Seng with
    weekly closes, 50/200-week averages, trend and the members' median P/E.
    The side panel is the market instrument list (/api/markets). */
 let _ovCharts={},_ovLoaded=0;
@@ -3413,6 +3413,7 @@ function renderOverview(d){
     const pe=ix.pe||{};
     const peTxt=pe.current!=null
       ?`Mediana P/E <b>${fmtd(pe.current,1)}</b> · zgodovinska mediana ${fmtd(pe.hist_median,1)} · višja kot v <b>${pe.pctl}&nbsp;%</b> tednov od leta ${String(pe.since).slice(0,4)} · ${pe.count} od ${pe.members} članov z dobičkom`
+      :pe.with_pe!=null&&pe.members_total?`Mediane P/E ni: Yahoo ima podatke o dobičkih le za ${pe.with_pe} od ${pe.members_total} članov, premalo za zanesljivo mediano.`
       :'Mediana P/E še ni izračunana (računa se enkrat na teden po dnevnem skenu).';
     return`<div class="ov-card">
       <div class="ov-card-hdr"><div class="ov-name">${_flag(ix.country)} ${ix.name}</div>
@@ -3451,7 +3452,7 @@ function _ovDraw(ix){
     {label:'200w MA',data:ix.ma200,borderColor:'#f87171',borderWidth:1.2,pointRadius:0,borderDash:[7,4]}]},
     options:_lineOpts('rz-ov-'+ix.key,nf,l=>String(l).slice(0,4))});
   const pe=ix.pe||{},cv=document.getElementById('ov-pe-'+ix.key);
-  if(!pe.dates||!pe.dates.length){cv.parentElement.innerHTML='<div class="mt" style="padding:56px 0;text-align:center">Mediana P/E se še računa.</div>';return;}
+  if(!pe.dates||!pe.dates.length){cv.parentElement.innerHTML=`<div class="mt" style="padding:56px 12px;text-align:center">${pe.with_pe!=null&&pe.members_total?`Premalo podatkov o dobičkih članov (${pe.with_pe} od ${pe.members_total}).`:'Mediana P/E se še računa.'}</div>`;return;}
   _ovCharts['pe-'+ix.key]=new Chart(cv,{type:'line',data:{labels:pe.dates,datasets:[
     {label:'Mediana P/E',data:pe.median_pe,borderColor:'#a78bfa',borderWidth:1.5,pointRadius:0,tension:.15},
     {label:'Zgodovinska mediana',data:pe.dates.map(()=>pe.hist_median),borderColor:'rgba(148,163,184,.6)',borderWidth:1,pointRadius:0,borderDash:[5,4]}]},
