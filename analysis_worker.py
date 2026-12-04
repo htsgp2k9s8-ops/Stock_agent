@@ -29,13 +29,16 @@ import shutil
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 import urllib.error
 import urllib.request
 
 URL = os.environ.get("OGM_URL", "https://dashboard.theboringmillion.com").rstrip("/")
 USER = os.environ.get("OGM_USER", "Admin")
 POLL_S = 60
-CLAUDE_TIMEOUT_S = 40 * 60
+CLAUDE_TIMEOUT_S = 40 * 60     # one Claude Code call (a part of the job)
+PARALLEL = 2                   # parts run side by side
+RETRIES = 1                    # a failed part is tried once more
 TOOLS = "Read,WebSearch,WebFetch"
 WORK_DIR = os.environ.get("OGM_WORK_DIR") or os.path.join(
     os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "ogm_analyses")
@@ -95,9 +98,10 @@ class Server:
             pass
 
 
-def run_claude(claude: str, job: dict) -> tuple[dict | None, dict, str | None]:
-    """(answer, meta, error) of one job."""
-    folder = os.path.join(WORK_DIR, f"job_{job['id']}")
+def run_claude(claude: str, job: dict, name: str | None = None) -> tuple[dict | None, dict, str | None]:
+    """(answer, meta, error) of one Claude Code call: job has input, prompt, schema
+    and id; name is its own folder inside the job's."""
+    folder = os.path.join(WORK_DIR, f"job_{job['id']}", name) if name else os.path.join(WORK_DIR, f"job_{job['id']}")
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "input.json"), "w", encoding="utf-8") as f:
         json.dump(job["input"], f, ensure_ascii=False, indent=1)
@@ -133,6 +137,67 @@ def run_claude(claude: str, job: dict) -> tuple[dict | None, dict, str | None]:
         except ValueError:
             return None, meta, "Claude Code ni vrnil odgovora v predpisani obliki."
     return answer, meta, None
+
+
+def join_answers(answers: list[dict]) -> dict:
+    """The parts' answers as one: lists joined, other fields from the first that has them."""
+    out: dict = {}
+    for a in answers:
+        for k, v in a.items():
+            if isinstance(v, list):
+                out.setdefault(k, []).extend(v)
+            else:
+                out.setdefault(k, v)
+    return out
+
+
+def run_job(claude: str, job: dict) -> tuple[dict | None, dict, str | None]:
+    """(answer, meta, error) of a whole job: its parts (PARALLEL at a time, each
+    tried RETRIES more times), then the final call over their joined answers."""
+    parts = job.get("parts") or [{"input": job["input"], "prompt": job["prompt"], "schema": job["schema"]}]
+    started = time.time()
+    metas: list[dict] = []
+
+    def one(k: int, part: dict) -> tuple[dict | None, str | None]:
+        err = None
+        for attempt in range(RETRIES + 1):
+            ans, meta, err = run_claude(claude, {"id": job["id"], **part}, f"part_{k + 1}" if len(parts) > 1 else None)
+            metas.append(meta)
+            if not err:
+                if len(parts) > 1:
+                    log(f"  del {k + 1}/{len(parts)} končan ({meta.get('duration_s')} s)")
+                return ans, None
+            log(f"  del {k + 1}/{len(parts)}: {err}" + (" — poskusim znova" if attempt < RETRIES else ""))
+        return None, err
+
+    with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
+        results = list(pool.map(lambda kp: one(*kp), enumerate(parts)))
+    errors = [e for _, e in results if e]
+    if errors:
+        return None, _meta(metas, started), f"{len(errors)} od {len(parts)} delov ni uspelo: {errors[0]}"
+    answer = join_answers([a for a, _ in results])
+    final = job.get("final")
+    if final:
+        fin, meta, err = None, {}, None
+        for attempt in range(RETRIES + 1):
+            fin, meta, err = run_claude(claude, {"id": job["id"], "input": {"stocks": answer.get("stocks") or []},
+                                                 "prompt": final["prompt"], "schema": final["schema"]}, "final")
+            metas.append(meta)
+            if not err:
+                break
+            log(f"  zaključni korak: {err}" + (" — poskusim znova" if attempt < RETRIES else ""))
+        if err:
+            return None, _meta(metas, started), f"Zaključni korak ni uspel: {err}"
+        answer.update(fin)
+    return answer, _meta(metas, started), None
+
+
+def _meta(metas: list[dict], started: float) -> dict:
+    models = sorted({m for x in metas for m in (x.get("model") or "").split(",") if m})
+    return {"duration_s": round(time.time() - started), "host": platform.node(),
+            "turns": sum(x.get("turns") or 0 for x in metas) or None,
+            "cost_usd": round(sum(x.get("cost_usd") or 0 for x in metas), 4) or None,
+            "model": ",".join(models) or None}
 
 
 def main() -> int:
@@ -172,8 +237,10 @@ def main() -> int:
             if not job:
                 time.sleep(POLL_S)
                 continue
-            log(f"Naloga {job['id']} ({job['kind']}): zaganjam Claude Code …")
-            answer, meta, err = run_claude(claude, job)
+            n_parts = len(job.get("parts") or [1])
+            log(f"Naloga {job['id']} ({job['kind']}): zaganjam Claude Code"
+                + (f" v {n_parts} delih, {PARALLEL} hkrati …" if n_parts > 1 else " …"))
+            answer, meta, err = run_job(claude, job)
             if err:
                 log(f"Naloga {job['id']} ni uspela: {err}")
                 srv.call(f"/api/analyses/worker/{job['id']}/fail", {"error": err})

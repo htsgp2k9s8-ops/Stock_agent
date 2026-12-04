@@ -34,8 +34,15 @@ from datetime import date, datetime, timedelta, timezone
 
 DB_FILE = "analyses.db"
 KINDS = ("top10", "options")
-KIND_TXT = {"top10": "Top 10 analysis", "options": "Options analysis"}
-TOP_N = 10
+KIND_TXT = {"top10": "Stock analysis (OGM > 75)", "options": "Options analysis"}
+# The stock analysis ("top10" inside, the first version took the 10 best): every
+# stock on the Growth Radar with an OGM score above TOP_MIN_OGM (the user,
+# 2026-12-04), at most TOP_MAX. Claude gets them in parts of BATCH (one answer
+# for 30 stocks would outgrow Claude Code's output), then one last call writes
+# the comparison, ranking and summary over all of them.
+TOP_MIN_OGM = 75
+TOP_MAX = 40
+BATCH = 8
 OPTION_POOL = 25          # stocks with the highest OGM score whose options are priced (~11 Yahoo calls each)
 SEND_TO_AI = 20           # best candidates Claude reviews
 PICKS = 10
@@ -44,7 +51,7 @@ WEIGHTS = {"signal": 0.30, "payoff": 0.30, "iv": 0.20, "cost": 0.20}
 FULL_PAYOFF = 2.0         # +200 % at the analysts' target scores full marks
 FULL_COST = 0.20          # bid/ask round trip at this share of the premium scores zero
 OGM_FLOOR, OGM_TOP = 65, 100
-RUNNING_TIMEOUT_MIN = 45  # a job the worker took and never answered
+RUNNING_TIMEOUT_MIN = 120  # a job the worker took and never answered (40 stocks: 5 parts and the last call)
 READY_MAX_AGE_H = {"options": 3, "top10": 24}   # prices this old are not worth analysing
 WORKER_ONLINE_S = 180
 MAX_TEXT = 3000
@@ -120,18 +127,23 @@ VOL_FIELDS = ("date", "close", "iv30", "iv90", "hv20_cc", "hv60", "earnings_date
 
 
 def top_growth(stocks: list[dict], n: int | None = None) -> list[dict]:
-    """The Growth Radar's n (default TOP_N) highest OGM scores (its own order)."""
-    n = TOP_N if n is None else n
+    """The Growth Radar's stocks by OGM score, highest first (n of them, or all)."""
     rows = [s for s in stocks if isinstance(s, dict) and s.get("ogm") is not None]
-    return sorted(rows, key=lambda s: -s["ogm"])[:n]
+    rows = sorted(rows, key=lambda s: -s["ogm"])
+    return rows if n is None else rows[:n]
+
+
+def analysed_stocks(stocks: list[dict]) -> list[dict]:
+    """The stock analysis's stocks: OGM score above TOP_MIN_OGM, at most TOP_MAX."""
+    return [s for s in top_growth(stocks) if s["ogm"] > TOP_MIN_OGM][:TOP_MAX]
 
 
 def top10_input(stocks: list[dict], chart_of, vol_of, idea_of, scan_at: str | None) -> dict:
-    """The platform's figures for the 10 stocks: chart_of(t) → chart_data entry
-    (for the OGM components), vol_of(t) → latest recorded volatility row, idea_of(t)
-    → the latest daily option idea."""
+    """The platform's figures for the analysed stocks: chart_of(t) → chart_data
+    entry (for the OGM components), vol_of(t) → latest recorded volatility row,
+    idea_of(t) → the latest daily option idea."""
     out = []
-    for s in top_growth(stocks):
+    for s in analysed_stocks(stocks):
         t = s["ticker"]
         item = {k: s.get(k) for k in GROWTH_FIELDS}
         comps = (chart_of(t) or {}).get("components")
@@ -144,7 +156,8 @@ def top10_input(stocks: list[dict], chart_of, vol_of, idea_of, scan_at: str | No
         if idea:
             item["daily_option_idea"] = {k: idea.get(k) for k in ("date", "verdict", "structure", "reason", "why_not")}
         out.append(item)
-    return {"kind": "top10", "as_of": scan_at, "prepared_at": _iso(), "stocks": out, "fields": FIELD_GUIDE}
+    return {"kind": "top10", "as_of": scan_at, "prepared_at": _iso(), "stocks": out, "fields": FIELD_GUIDE,
+            "min_ogm": TOP_MIN_OGM}
 
 
 FIELD_GUIDE = {
@@ -312,17 +325,19 @@ _NEWS = {"type": "array", "maxItems": MAX_NEWS, "items": {
 _STR_LIST = {"type": "array", "items": {"type": "string"}, "maxItems": 6}
 
 SCHEMAS = {
-    "top10": {"type": "object", "additionalProperties": False, "required": ["summary", "stocks", "comparison"],
+    "top10": {"type": "object", "additionalProperties": False, "required": ["stocks"],
               "properties": {
-                  "summary": {"type": "string"}, "market": {"type": "string"},
-                  "stocks": {"type": "array", "maxItems": TOP_N, "items": {
+                  "stocks": {"type": "array", "maxItems": BATCH, "items": {
                       "type": "object", "additionalProperties": False,
                       "required": ["ticker", "stance", "headline", "platform", "news", "risks", "conclusion"],
                       "properties": {"ticker": {"type": "string"},
                                      "stance": {"type": "string", "enum": ["buy", "hold", "wait", "avoid"]},
                                      "headline": {"type": "string"}, "platform": {"type": "string"},
-                                     "news": _NEWS, "risks": _STR_LIST, "conclusion": {"type": "string"}}}},
-                  "comparison": {"type": "string"}, "ranking": {"type": "array", "items": {"type": "string"}}}},
+                                     "news": _NEWS, "risks": _STR_LIST, "conclusion": {"type": "string"}}}}}},
+    "top10_final": {"type": "object", "additionalProperties": False, "required": ["summary", "comparison", "ranking"],
+                    "properties": {"summary": {"type": "string"}, "market": {"type": "string"},
+                                   "comparison": {"type": "string"},
+                                   "ranking": {"type": "array", "items": {"type": "string"}}}},
     "options": {"type": "object", "additionalProperties": False, "required": ["summary", "picks"],
                 "properties": {
                     "summary": {"type": "string"},
@@ -341,8 +356,9 @@ Every news item needs the real URL of the article you read. Prefer news from the
 only when it still matters (say so). Today is {today}. The platform's data was prepared at {prepared}."""
 
 PROMPTS = {
-    "top10": """You are writing a report for the OGM stock platform. Read input.json: the platform's figures for the {n}
-stocks with the highest OGM score on its Growth Radar ("fields" explains them).
+    "top10": """You are writing a report for the OGM stock platform. Read input.json: the platform's figures for {n} of
+the {total} stocks with an OGM score above {min_ogm} on its Growth Radar (part {part} of {parts}; "fields"
+explains them). Answer only for the stocks in this file, every one of them.
 
 For each stock:
 1. platform: two to four sentences on what the platform's data says (OGM score and its components, valuation
@@ -352,9 +368,16 @@ For each stock:
 3. risks: up to six short points.
 4. stance (buy, hold, wait or avoid), a one-line headline and a conclusion of two to four sentences that weighs
    the platform's view against the news.
-Then market: two or three sentences on the market backdrop that matters for these stocks (search for it),
-comparison: a paragraph comparing them, ranking: the tickers from the most to the least attractive, and
-summary: three to five sentences for the top of the report.
+
+""" + _COMMON,
+    "top10_final": """You are finishing a report for the OGM stock platform. Read input.json: the analyses of all {total}
+stocks with an OGM score above {min_ogm} (each with the platform's view, news, risks, stance and conclusion),
+written in earlier steps.
+
+Write: market, two or three sentences on the market backdrop that matters for these stocks (search the web for
+it); comparison, one or two paragraphs comparing them (which stand out, which share a risk, where the platform
+and the news disagree); ranking, every ticker from the most to the least attractive; summary, three to five
+sentences for the top of the report. Do not repeat each stock's analysis.
 
 """ + _COMMON,
     "options": """You are choosing option trades for the OGM stock platform. Read input.json: bullish trades (long calls and
@@ -377,9 +400,27 @@ The prices, sizes and figures are the platform's: never change them and never pr
 }
 
 
-def prompt_for(kind: str, inp: dict) -> str:
+def prompt_for(kind: str, inp: dict, part: int = 1, parts: int = 1, total: int | None = None) -> str:
+    n = len(inp.get("stocks") or [])
     return PROMPTS[kind].format(today=date.today().isoformat(), prepared=inp.get("prepared_at"),
-                                picks=PICKS, per_ticker=PER_TICKER, n=len(inp.get("stocks") or []))
+                                picks=PICKS, per_ticker=PER_TICKER, n=n, part=part, parts=parts,
+                                total=n if total is None else total, min_ogm=inp.get("min_ogm", TOP_MIN_OGM))
+
+
+def work_for(kind: str, inp: dict) -> dict:
+    """What the worker runs: {"parts": [{input, prompt, schema}], "final": {prompt,
+    schema} or None}. Each part is one Claude Code call; the parts' answers are
+    put together (lists joined), then the final call reads them (input.json =
+    {"stocks": the joined analyses}) and adds its fields."""
+    if kind != "top10":
+        return {"parts": [{"input": inp, "prompt": prompt_for(kind, inp), "schema": SCHEMAS[kind]}], "final": None}
+    stocks = inp.get("stocks") or []
+    chunks = [stocks[i:i + BATCH] for i in range(0, len(stocks), BATCH)] or [[]]
+    parts = [{"input": {**inp, "stocks": c},
+              "prompt": prompt_for("top10", {**inp, "stocks": c}, k + 1, len(chunks), len(stocks)),
+              "schema": SCHEMAS["top10"]} for k, c in enumerate(chunks)]
+    return {"parts": parts,
+            "final": {"prompt": prompt_for("top10_final", inp), "schema": SCHEMAS["top10_final"]}}
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -424,6 +465,9 @@ def _prepare(jid: int, prepare) -> None:
             if err:
                 db.execute("UPDATE jobs SET status = 'failed', error = ?, finished_at = ? WHERE id = ? AND status = 'preparing'",
                            (err, _iso(), jid))
+            elif inp.get("kind") == "top10" and not inp.get("stocks"):
+                db.execute("UPDATE jobs SET status = 'failed', error = ?, finished_at = ? WHERE id = ? AND status = 'preparing'",
+                           (f"Na Growth Radarju ni delnice z OGM nad {TOP_MIN_OGM}.", _iso(), jid))
             elif inp.get("kind") == "options" and not inp.get("candidates"):
                 db.execute("UPDATE jobs SET status = 'failed', error = ?, finished_at = ?, input = ? WHERE id = ? "
                            "AND status = 'preparing'",
@@ -466,9 +510,10 @@ def claim(host: str) -> dict | None:
                 return None
             with db:
                 db.execute("UPDATE jobs SET status = 'running', started_at = ? WHERE id = ?", (_iso(), r["id"]))
-            inp = json.loads(r["input"])
-            return {"id": r["id"], "kind": r["kind"], "input": inp, "prompt": prompt_for(r["kind"], inp),
-                    "schema": SCHEMAS[r["kind"]]}
+            work = work_for(r["kind"], json.loads(r["input"]))
+            first = work["parts"][0]
+            return {"id": r["id"], "kind": r["kind"], **work,
+                    "input": first["input"], "prompt": first["prompt"], "schema": first["schema"]}
         finally:
             db.close()
 
