@@ -946,8 +946,9 @@ def get_stock_financials(ticker: str):
 
 
 @app.get("/api/portfolio/chart")
-def portfolio_chart():
-    """Portfolio performance curve vs S&P 500 & NASDAQ 100 plus allocation breakdown."""
+def portfolio_chart(request: Request = None):
+    """Portfolio performance curve vs S&P 500 & NASDAQ 100 plus allocation breakdown
+    (read-only users: as an index and in %, no money)."""
     if not os.path.exists(PORTFOLIO_FILE):
         raise HTTPException(404, "No portfolio found")
     with open(PORTFOLIO_FILE, encoding="utf-8") as f:
@@ -1063,6 +1064,14 @@ def portfolio_chart():
     elif port_vals:
         port_vals[-1] = _live_val       # update last point with live prices
 
+    if not _is_admin(request):
+        # read-only: the curves as an index (start = 100), the allocation in % of the total
+        def ix(vals):
+            return [round(v / starting_cash * 100, 2) for v in vals] if starting_cash else vals
+        total = sum(alloc.values())
+        return {"dates": dates_str, "portfolio": ix(port_vals), "spy": ix(spy_vals), "qqq": ix(qqq_vals),
+                "starting_cash": None, "index": True,
+                "allocation": {k: round(v / total * 100, 1) for k, v in alloc.items()} if total else {}}
     return {
         "dates":         dates_str,
         "portfolio":     port_vals,
@@ -2542,8 +2551,9 @@ class SellRequest(BaseModel):
 
 
 @app.get("/api/portfolio")
-def get_portfolio():
-    """Live portfolio summary with P&L per position."""
+def get_portfolio(request: Request = None):
+    """Live portfolio summary with P&L per position (without the money for
+    read-only users, see _mask_portfolio)."""
     if not os.path.exists(PORTFOLIO_FILE):
         return {"cash": 50000.0, "positions": {}, "total_value": 50000.0, "total_pnl": 0.0}
 
@@ -2636,7 +2646,7 @@ def get_portfolio():
 
     starting = float(p.get("starting_cash", 50000))
     total_pnl = total_value - starting
-    return {
+    out = {
         "cash":           round(p.get("cash", 0), 2),
         "starting_cash":  starting,
         "total_invested": round(total_invested, 2),
@@ -2647,6 +2657,47 @@ def get_portfolio():
         "closed_positions": closed,
         "created":        p.get("created"),
     }
+    return out if _is_admin(request) else _mask_portfolio(out)
+
+
+# Read-only users see the Boring Million Portfolio without its money (the user,
+# 2026-12-04): no amounts and no share counts, which would give the amounts
+# away with the prices. Percentages, per-share prices and dates stay. The page
+# blurs a placeholder where the amount was.
+_LOT_KEEP    = ("open_date", "ogm_score", "target_price", "company", "sector")
+_CLOSED_KEEP = ("ticker", "buy_date", "sell_date", "buy_price", "sell_price", "ogm_score", "company", "sector")
+
+
+def _is_admin(request: Request | None) -> bool:
+    u = getattr(getattr(request, "state", None), "user", None) if request is not None else None
+    return bool(u and u.get("is_admin"))
+
+
+def _mask_portfolio(d: dict) -> dict:
+    out = {k: d.get(k) for k in ("total_pnl_pct", "created")}
+    out.update(cash=None, starting_cash=None, total_invested=None, total_value=None, total_pnl=None, masked=True)
+    positions = {}
+    for t, pos in (d.get("positions") or {}).items():
+        lots = []
+        for l in pos.get("lots") or []:
+            lot = {k: l.get(k) for k in _LOT_KEEP if k in l}
+            sh = l.get("shares") or 0
+            lot["cost_basis"] = l.get("cost_basis") or (round(l["invested"] / sh, 4) if sh and l.get("invested") else None)
+            lots.append(lot)
+        positions[t] = {**{k: pos.get(k) for k in ("ticker", "name", "sector", "avg_cost", "current_price",
+                                                     "target_price", "pnl_pct")},
+                        "total_shares": None, "total_invested": None, "current_value": None, "pnl": None,
+                        "lots": lots}
+    out["positions"] = positions
+    closed = []
+    for c in d.get("closed_positions") or []:
+        row = {k: c.get(k) for k in _CLOSED_KEEP if k in c}
+        inv, proc = c.get("invested"), c.get("proceeds")
+        row.update(shares=None, invested=None, proceeds=None,
+                   pnl_pct=round((proc / inv - 1) * 100, 2) if inv and proc is not None else None)
+        closed.append(row)
+    out["closed_positions"] = closed
+    return out
 
 
 def _ogm_at_date(ticker: str, buy_date: str, info: dict | None = None) -> float | None:
