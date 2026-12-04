@@ -13,7 +13,8 @@ Code) with only the Read, WebSearch and WebFetch tools and the answer's JSON
 schema, and sends the answer back. Ctrl+C stops it.
 
 Settings (environment): OGM_URL (default the live site), OGM_USER (default
-Admin), CLAUDE_BIN (default: the newest Claude Code from the VS Code extension,
+Admin), OGM_SESSION (instead of the password: a session token from
+`auth.py token Admin 720` on the server, e.g. read over ssh; never printed), CLAUDE_BIN (default: the newest Claude Code from the VS Code extension,
 else `claude` on PATH), OGM_CLAUDE_MODEL (default: Claude Code's own),
 OGM_WORK_DIR (default %LOCALAPPDATA%\\ogm_analyses).
 """
@@ -62,15 +63,18 @@ def find_claude() -> str | None:
 
 
 class Server:
-    def __init__(self, base: str):
+    def __init__(self, base: str, session: str | None = None):
         self.base = base
+        self.session = session
         self.jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
 
     def call(self, path: str, body: dict | None = None, timeout: float = 60) -> tuple[int, dict]:
         data = json.dumps(body or {}).encode()
-        req = urllib.request.Request(self.base + path, data=data, method="POST",
-                                     headers={"Content-Type": "application/json", "User-Agent": UA})
+        headers = {"Content-Type": "application/json", "User-Agent": UA}
+        if self.session:
+            headers["Cookie"] = f"ogm_session={self.session}"
+        req = urllib.request.Request(self.base + path, data=data, method="POST", headers=headers)
         try:
             with self.opener.open(req, timeout=timeout) as r:
                 return r.status, json.loads(r.read() or b"{}")
@@ -138,13 +142,15 @@ def main() -> int:
         return 1
     log(f"Claude Code: {claude}")
     log(f"Strežnik: {URL}")
-    srv = Server(URL)
-    password = os.environ.get("OGM_PASSWORD") or getpass.getpass(f"Geslo za {USER}: ")
-    err = srv.login(USER, password)
-    password = None
-    if err:
-        print(f"Prijava ni uspela: {err}")
-        return 1
+    session = (os.environ.get("OGM_SESSION") or "").strip() or None
+    srv = Server(URL, session)
+    if not session:                       # with a session token the first claim tells whether it is valid
+        password = os.environ.get("OGM_PASSWORD") or getpass.getpass(f"Geslo za {USER}: ")
+        err = srv.login(USER, password)
+        password = None
+        if err:
+            print(f"Prijava ni uspela: {err}")
+            return 1
     log("Prijavljen. Čakam na gumbe na strani AI Analysis (Ctrl+C za konec).")
     host = platform.node()
     try:
