@@ -929,7 +929,7 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
   <div class="sec" id="sec-ai">
     <div class="scanbar"><span id="ai-txt">Loading&hellip;</span><span class="scanbar-ts" id="ai-ts"></span></div>
     <div class="toolbar wr">
-      <button class="btn" id="ai-b-top10" onclick="aiStart('top10')">ANALYZE TOP 10</button>
+      <button class="btn" id="ai-b-top10" onclick="aiStart('top10')">ANALYZE OGM &gt; 75</button>
       <button class="btn" id="ai-b-options" onclick="aiStart('options')">ANALYZE OPTIONS</button>
       <span id="ai-worker" class="mt"></span>
     </div>
@@ -4042,7 +4042,7 @@ function renderIdeasJournal(d){
    (polled while one is active and the page is open), the report list and the
    two report views. Every text from Claude is escaped; links only to http(s). */
 let _aiPoll=null,_aiData=null;
-const AI_KIND={top10:'Top 10',options:'Options'};
+const AI_KIND={top10:'Stocks',options:'Options'};
 const AI_STANCE={buy:['BUY','bg'],hold:['HOLD','bb'],wait:['WAIT','bx'],avoid:['AVOID','br']};
 const _e=s=>escHtml(String(s==null?'':s));
 function _aiUrl(u){return/^https?:\/\//i.test(u||'')?_attr(u):null;}
@@ -4068,7 +4068,7 @@ function renderAi(d){
   document.getElementById('ai-jobs').innerHTML=shown.map(j=>{
     const st={preparing:['preparing data','bb','Platforma pripravlja podatke'+(j.kind==='options'?' in cene opcij (nekaj minut).':'.')],
       ready:['waiting for worker','bx',w.online?'Posrednik jo prevzame v največ minuti.':'Čaka, da na računalniku zaženeš analysis_worker.py.'],
-      running:['running','bb',`Claude Code analizira od ${_aiTime(j.started_at)}; analiza z novicami traja 5–15 minut.`],
+      running:['running','bb',`Claude Code analizira od ${_aiTime(j.started_at)}; ${j.kind==='top10'?'analiza vseh delnic z OGM nad 75 v delih po 8 traja 15–30 minut':'analiza z novicami traja 5–15 minut'}.`],
       failed:['failed','br',j.error||''],expired:['expired','bx',j.error||'']}[j.status];
     return`<div class="ai-job"><b>${AI_KIND[j.kind]||_e(j.kind)}</b><span class="badge ${st[1]}">${st[0]}</span><span class="mt" style="flex:1;min-width:200px">${_e(st[2])}</span>
       <span class="mt">${_aiTime(j.requested_at)}</span>${active.includes(j)?`<button class="btn-sm wr" onclick="aiCancel(${j.id})">Cancel</button>`:''}</div>`;}).join('');
@@ -4123,9 +4123,17 @@ function _aiNotes(c){return c.notes&&c.notes.length?`<div class="mt" style="marg
 function _aiTop10(c){
   const P=v=>v==null?'—':(v>0?'+':'')+_n(v)+'&nbsp;%';
   let h=`<div class="ai-sum"><p class="ai-p">${_e(c.summary)}</p>${c.market?`<div class="ai-h">Market</div><p class="ai-p">${_e(c.market)}</p>`:''}
-    ${c.ranking&&c.ranking.length?`<div class="ai-h">Ranking</div><div style="font-size:12.5px">${c.ranking.map((t,i)=>`${i+1}. <b>${_e(t)}</b>`).join(' &nbsp; ')}</div>`:''}</div>`+_aiNotes(c);
-  h+=(c.stocks||[]).map(s=>{const st=AI_STANCE[s.stance]||AI_STANCE.hold;
-    return`<div class="ai-card"><h3><span class="tt" style="cursor:pointer" onclick="openStock('${_attr(s.ticker)}')">${_e(s.ticker)}</span><span style="font-weight:500">${_e(s.name||'')}</span><span class="badge ${st[1]}">${st[0]}</span></h3>
+    </div>`+_aiNotes(c);
+  // one row per stock in Claude's ranking (stocks it left out of the ranking last)
+  const byT=Object.fromEntries((c.stocks||[]).map(s=>[s.ticker,s]));
+  const order=(c.ranking||[]).filter(t=>byT[t]).concat((c.stocks||[]).map(s=>s.ticker).filter(t=>!(c.ranking||[]).includes(t)));
+  if(order.length)h+=`<div class="tw"><table class="t-rank"><thead><tr><th>#</th><th>Ticker</th><th>Stance</th><th>OGM</th><th>Price</th><th>Target</th><th>In short</th></tr></thead><tbody>`
+    +order.map((t,i)=>{const s=byT[t],st=AI_STANCE[s.stance]||AI_STANCE.hold;
+      return`<tr style="cursor:pointer" onclick="document.getElementById('ai-s-${_attr(t)}').scrollIntoView({behavior:'smooth'})"><td class="rn">#${i+1}</td><td><span class="tt">${_e(t)}</span></td>
+      <td><span class="badge ${st[1]}">${st[0]}</span></td><td>${_n(s.ogm)}</td><td>${_usd(s.price)}</td><td>${_usd(s.target_price)}</td>
+      <td style="white-space:normal;min-width:260px;font-size:11px">${_e(s.headline)}</td></tr>`;}).join('')+'</tbody></table></div>';
+  h+=order.map(t=>byT[t]).map(s=>{const st=AI_STANCE[s.stance]||AI_STANCE.hold;
+    return`<div class="ai-card" id="ai-s-${_attr(s.ticker)}"><h3><span class="tt" style="cursor:pointer" onclick="openStock('${_attr(s.ticker)}')">${_e(s.ticker)}</span><span style="font-weight:500">${_e(s.name||'')}</span><span class="badge ${st[1]}">${st[0]}</span></h3>
       <div class="ai-figs"><span>OGM <b>${_n(s.ogm)}</b></span><span>Price <b>${_usd(s.price)}</b></span><span>Target <b>${_usd(s.target_price)}</b></span>
         <span>P/E <b>${_n(s.pe)}</b> (${P(s.pe_vs_index)} vs index)</span><span>Revenue <b>${P(s.rev_growth)}</b></span><span>EPS rev. 90d <b>${P(s.eps_rev_90d)}</b></span>
         <span>Earnings <b>${s.earnings_date?fmtDateSl(s.earnings_date):'—'}</b></span></div>
