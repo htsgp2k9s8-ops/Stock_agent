@@ -380,6 +380,7 @@ tbody td{padding:6px 10px;vertical-align:middle}
 .tn-pend{display:inline-block;min-width:18px;padding:1px 5px;border-radius:9px;background:var(--red);color:#fff;font-size:10px;font-weight:800;text-align:center;margin-left:5px;line-height:1.4}
 .tn-acct{display:none}
 body.ro .wr{display:none!important}
+.blurv{filter:blur(6px);user-select:none;pointer-events:none;opacity:.8}
 .ai-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:12px}
 .ai-card h3{font-size:14px;margin:0 0 4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ai-figs{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:4px 0 10px}
@@ -1256,6 +1257,9 @@ let _wlItems=JSON.parse(localStorage.getItem('wl_items')||'{}'); // {ticker:{ogm
 const sgn=(v,d=1)=>(v>=0?'+':'')+Number(v).toFixed(d);
 const fmtd=(v,d=2)=>v==null?'—':Number(v).toFixed(d);
 const usd=(v,d=0)=>'$'+Number(v||0).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+// amounts the server left out for a read-only user: a blurred placeholder
+const _hidUsd=()=>`<span class="blurv">${usd(48250)}</span>`,_hidSh=()=>'<span class="blurv">48.2500</span>';
+const _ixPct=(v,d=0)=>(v>=100?'+':'')+(v-100).toFixed(d)+' %';
 const ts=(s)=>{try{return new Date(s).toLocaleString()}catch{return s||''}};
 const pCls=(v)=>v>0?'pos':(v<0?'neg':'');
 const MONTH_NAMES=['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -2204,13 +2208,13 @@ async function loadPortfolioChart(){
     const ctx1=document.getElementById('port-growth-chart').getContext('2d');
     _portGrowthChart=new Chart(ctx1,{type:'line',data:{labels:d.dates,datasets:[
       {label:'Boring Million Portfolio',data:d.portfolio,borderColor:'#60a5fa',borderWidth:2,pointRadius:0,tension:.2},
-      {label:'S&P 500 ($'+Math.round(d.starting_cash/1000)+'k)',data:d.spy,borderColor:'#f87171',borderWidth:1.5,pointRadius:0,borderDash:[5,4],tension:.2},
-      {label:'NASDAQ 100 ($'+Math.round(d.starting_cash/1000)+'k)',data:d.qqq,borderColor:'#a78bfa',borderWidth:1.5,pointRadius:0,borderDash:[5,4],tension:.2},
+      {label:'S&P 500'+(d.index?'':' ($'+Math.round(d.starting_cash/1000)+'k)'),data:d.spy,borderColor:'#f87171',borderWidth:1.5,pointRadius:0,borderDash:[5,4],tension:.2},
+      {label:'NASDAQ 100'+(d.index?'':' ($'+Math.round(d.starting_cash/1000)+'k)'),data:d.qqq,borderColor:'#a78bfa',borderWidth:1.5,pointRadius:0,borderDash:[5,4],tension:.2},
     ]},options:{animation:false,responsive:true,maintainAspectRatio:false,
       interaction:{mode:'index',intersect:false},
-      scales:{x:{ticks:{color:'#475569',maxTicksLimit:8,font:{size:9.5}},grid:{color:'rgba(255,255,255,.04)'}},y:{ticks:{color:'#475569',font:{size:9.5},callback:v=>'$'+Number(v).toLocaleString('en-US',{maximumFractionDigits:0})},grid:{color:'rgba(255,255,255,.04)'}}},
+      scales:{x:{ticks:{color:'#475569',maxTicksLimit:8,font:{size:9.5}},grid:{color:'rgba(255,255,255,.04)'}},y:{ticks:{color:'#475569',font:{size:9.5},callback:v=>d.index?_ixPct(v):'$'+Number(v).toLocaleString('en-US',{maximumFractionDigits:0})},grid:{color:'rgba(255,255,255,.04)'}}},
       plugins:{legend:{labels:{color:'#94a3b8',font:{size:10},boxWidth:12}},zoom:_zoomOpts('rzoom-port'),
-        tooltip:{callbacks:{label:c=>`${c.dataset.label}: $${Number(c.raw).toLocaleString('en-US',{maximumFractionDigits:0})}`}}}}});
+        tooltip:{callbacks:{label:c=>d.index?`${c.dataset.label}: ${_ixPct(Number(c.raw),1)}`:`${c.dataset.label}: $${Number(c.raw).toLocaleString('en-US',{maximumFractionDigits:0})}`}}}}});
     // Donut
     if(_portDonutChart){_portDonutChart.destroy();}
     const alloc=d.allocation||{};
@@ -2220,7 +2224,7 @@ async function loadPortfolioChart(){
     const ctx2=document.getElementById('port-donut-chart').getContext('2d');
     _portDonutChart=new Chart(ctx2,{type:'doughnut',data:{labels,datasets:[{data:values,backgroundColor:COLORS,borderColor:'#0b1526',borderWidth:2}]},
       options:{animation:false,responsive:true,maintainAspectRatio:false,cutout:'60%',
-        plugins:{legend:{position:'right',labels:{color:'#94a3b8',font:{size:10},boxWidth:12,padding:8}},tooltip:{callbacks:{label:c=>`${c.label}: $${Number(c.raw).toLocaleString('en-US',{maximumFractionDigits:0})}`}}}}});
+        plugins:{legend:{position:'right',labels:{color:'#94a3b8',font:{size:10},boxWidth:12,padding:8}},tooltip:{callbacks:{label:c=>d.index?`${c.label}: ${_n(c.raw)} %`:`${c.label}: $${Number(c.raw).toLocaleString('en-US',{maximumFractionDigits:0})}`}}}}});
     renderPerfTable(d);
   }catch(e){console.warn('Portfolio chart error',e);}
 }
@@ -2273,12 +2277,12 @@ function renderPerfTable(d){
   </div>`;
 }
 function renderPortStats(d){
-  const pnl=d.total_pnl||0;
+  const pnl=d.total_pnl||0,m=!!d.masked;
   document.getElementById('port-stats').innerHTML=
-    `<div class="sc"><div class="sc-lbl">Total Value</div><div class="sc-val">${usd(d.total_value)}</div><div class="sc-sub">Started: ${usd(d.starting_cash)}</div></div>`
-    +`<div class="sc"><div class="sc-lbl">Total P&L</div><div class="sc-val ${pCls(pnl)}">${pnl>=0?'+':''}${usd(Math.abs(pnl))}</div><div class="sc-sub ${pCls(d.total_pnl_pct)}">${sgn(d.total_pnl_pct||0)} %</div></div>`
-    +`<div class="sc"><div class="sc-lbl">Cash</div><div class="sc-val">${usd(d.cash)}</div><div class="sc-sub">Available</div></div>`
-    +`<div class="sc"><div class="sc-lbl">Invested</div><div class="sc-val">${usd(d.total_invested)}</div><div class="sc-sub">${Object.keys(d.positions||{}).length} positions</div></div>`;
+    `<div class="sc"><div class="sc-lbl">Total Value</div><div class="sc-val">${m?_hidUsd():usd(d.total_value)}</div><div class="sc-sub">Started: ${m?_hidUsd():usd(d.starting_cash)}</div></div>`
+    +`<div class="sc"><div class="sc-lbl">Total P&L</div><div class="sc-val ${m?pCls(d.total_pnl_pct):pCls(pnl)}">${m?_hidUsd():(pnl>=0?'+':'')+usd(Math.abs(pnl))}</div><div class="sc-sub ${pCls(d.total_pnl_pct)}">${sgn(d.total_pnl_pct||0)} %</div></div>`
+    +`<div class="sc"><div class="sc-lbl">Cash</div><div class="sc-val">${m?_hidUsd():usd(d.cash)}</div><div class="sc-sub">Available</div></div>`
+    +`<div class="sc"><div class="sc-lbl">Invested</div><div class="sc-val">${m?_hidUsd():usd(d.total_invested)}</div><div class="sc-sub">${Object.keys(d.positions||{}).length} positions</div></div>`;
 }
 function renderPortTable(d){
   const pos=Object.values(d.positions||{});
@@ -2288,10 +2292,10 @@ function renderPortTable(d){
     const tpCell=tp?`<td style="color:var(--a2);font-weight:600">$${fmtd(tp)}</td>`:`<td class="mt">—</td>`;
     return `<tr onclick="prefillSell('${p.ticker}')">
     <td><span class="tt">${p.ticker}</span></td><td>${p.name||p.ticker}</td><td class="mt">${p.sector||'—'}</td>
-    <td class="mt">${fmtd(p.total_shares,4)}</td><td class="mt">$${fmtd(p.avg_cost)}</td><td>$${fmtd(p.current_price)}</td>
+    <td class="mt">${p.total_shares==null?_hidSh():fmtd(p.total_shares,4)}</td><td class="mt">$${fmtd(p.avg_cost)}</td><td>$${fmtd(p.current_price)}</td>
     ${tpCell}
-    <td class="mt">${usd(p.total_invested)}</td><td>${usd(p.current_value)}</td>
-    <td class="${pCls(p.pnl)}">${p.pnl>=0?'+':''}${usd(Math.abs(p.pnl||0))}</td>
+    <td class="mt">${p.total_invested==null?_hidUsd():usd(p.total_invested)}</td><td>${p.current_value==null?_hidUsd():usd(p.current_value)}</td>
+    <td class="${pCls(p.pnl==null?p.pnl_pct:p.pnl)}">${p.pnl==null?_hidUsd():(p.pnl>=0?'+':'')+usd(Math.abs(p.pnl||0))}</td>
     <td class="${pCls(p.pnl_pct)}">${sgn(p.pnl_pct||0)} %</td>
   </tr>`;}).join('');
 }
@@ -2317,7 +2321,7 @@ function renderTxHistory(d){
     rows.push({
       type:'SELL',ticker:c.ticker,date:c.buy_date||'—',sell_date:c.sell_date||'—',
       shares:c.shares,buy_price:c.buy_price,sell_price:c.sell_price,
-      invested:c.invested,proceeds:c.proceeds,pnl:(c.proceeds||0)-(c.invested||0),open:false,
+      invested:c.invested,proceeds:c.proceeds,pnl:d.masked?null:(c.proceeds||0)-(c.invested||0),pnl_pct:c.pnl_pct,open:false,
       ogm:c.ogm_score??null
     });
   }
@@ -2334,12 +2338,12 @@ function renderTxHistory(d){
       <td><span class="tt">${r.ticker}</span></td>
       <td class="mt">${r.date}</td>
       <td class="mt">${r.sell_date||'—'}</td>
-      <td class="mt">${fmtd(r.shares,4)}</td>
+      <td class="mt">${d.masked?_hidSh():fmtd(r.shares,4)}</td>
       <td class="mt">$${fmtd(r.buy_price)}</td>
       <td class="mt">${r.sell_price!=null?'$'+fmtd(r.sell_price):'—'}</td>
-      <td class="mt">${usd(r.invested)}</td>
-      <td>${r.proceeds!=null?usd(r.proceeds):'—'}</td>
-      <td class="${r.pnl!=null?pCls(r.pnl):''}">${r.pnl!=null?(r.pnl>=0?'+':'')+usd(Math.abs(r.pnl)):'—'}</td>
+      <td class="mt">${d.masked?_hidUsd():usd(r.invested)}</td>
+      <td>${d.masked&&!r.open?_hidUsd():r.proceeds!=null?usd(r.proceeds):'—'}</td>
+      <td class="${r.pnl!=null?pCls(r.pnl):r.pnl_pct!=null?pCls(r.pnl_pct):''}">${r.pnl!=null?(r.pnl>=0?'+':'')+usd(Math.abs(r.pnl)):r.pnl_pct!=null?sgn(r.pnl_pct)+' %':'—'}</td>
     </tr>`;
   }).join('');
 }
