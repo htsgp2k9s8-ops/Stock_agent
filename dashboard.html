@@ -395,6 +395,13 @@ body.ro .wr{display:none!important}
 .ai-job{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:9px 13px;margin-bottom:9px;font-size:12px}
 .ai-sum{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:13px 16px;margin-bottom:14px}
 #ai-list tr{cursor:pointer}
+.ai-t10 .ai-row{cursor:pointer}
+.ai-t10 .ai-det>td{white-space:normal!important;background:var(--card);padding:12px 16px 14px;border-bottom:1px solid var(--border)}
+.ai-t10 .ai-det .ai-figs{margin-top:0}
+.ai-t10 .ai-det li,.ai-t10 .ai-det span,.ai-t10 .ai-det a{white-space:normal!important;overflow-wrap:anywhere}
+.ai-t10 .ai-sm{display:none}
+@media (max-width:768px){.ai-t10 .ai-hm{display:none}.ai-t10 .ai-sm{display:inline}
+  .ai-t10 .ai-dw{position:sticky;left:12px;max-width:calc(100vw - 52px)}}
 body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
 @media (max-width:1300px){.ov-grid{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:1000px){.ov-layout{grid-template-columns:minmax(0,1fr)}.ov-side .market-panel{position:static}}
@@ -4122,28 +4129,32 @@ function _aiRisks(items){return items&&items.length?'<ul class="ai-risks">'+item
 function _aiNotes(c){return c.notes&&c.notes.length?`<div class="mt" style="margin:6px 2px 12px">Opombe preverjanja: ${c.notes.map(_e).join(' ')}</div>`:'';}
 function _aiTop10(c){
   const P=v=>v==null?'—':(v>0?'+':'')+_n(v)+'&nbsp;%';
-  let h=`<div class="ai-sum"><p class="ai-p">${_e(c.summary)}</p>${c.market?`<div class="ai-h">Market</div><p class="ai-p">${_e(c.market)}</p>`:''}
-    </div>`+_aiNotes(c);
-  // one row per stock in Claude's ranking (stocks it left out of the ranking last)
+  // one row per stock in Claude's ranking (stocks it left out of the ranking last);
+  // a click opens the stock's analysis in the row under it
   const byT=Object.fromEntries((c.stocks||[]).map(s=>[s.ticker,s]));
   const order=(c.ranking||[]).filter(t=>byT[t]).concat((c.stocks||[]).map(s=>s.ticker).filter(t=>!(c.ranking||[]).includes(t)));
-  if(order.length)h+=`<div class="tw"><table class="t-rank"><thead><tr><th>#</th><th>Ticker</th><th>Stance</th><th>OGM</th><th>Price</th><th>Target</th><th>In short</th></tr></thead><tbody>`
-    +order.map((t,i)=>{const s=byT[t],st=AI_STANCE[s.stance]||AI_STANCE.hold;
-      return`<tr style="cursor:pointer" onclick="document.getElementById('ai-s-${_attr(t)}').scrollIntoView({behavior:'smooth'})"><td class="rn">#${i+1}</td><td><span class="tt">${_e(t)}</span></td>
-      <td><span class="badge ${st[1]}">${st[0]}</span></td><td>${_n(s.ogm)}</td><td>${_usd(s.price)}</td><td>${_usd(s.target_price)}</td>
-      <td style="white-space:normal;min-width:260px;font-size:11px">${_e(s.headline)}</td></tr>`;}).join('')+'</tbody></table></div>';
-  h+=order.map(t=>byT[t]).map(s=>{const st=AI_STANCE[s.stance]||AI_STANCE.hold;
-    return`<div class="ai-card" id="ai-s-${_attr(s.ticker)}"><h3><span class="tt" style="cursor:pointer" onclick="openStock('${_attr(s.ticker)}')">${_e(s.ticker)}</span><span style="font-weight:500">${_e(s.name||'')}</span><span class="badge ${st[1]}">${st[0]}</span></h3>
-      <div class="ai-figs"><span>OGM <b>${_n(s.ogm)}</b></span><span>Price <b>${_usd(s.price)}</b></span><span>Target <b>${_usd(s.target_price)}</b></span>
-        <span>P/E <b>${_n(s.pe)}</b> (${P(s.pe_vs_index)} vs index)</span><span>Revenue <b>${P(s.rev_growth)}</b></span><span>EPS rev. 90d <b>${P(s.eps_rev_90d)}</b></span>
-        <span>Earnings <b>${s.earnings_date?fmtDateSl(s.earnings_date):'—'}</b></span></div>
+  const up=s=>s.price&&s.target_price?(s.target_price/s.price-1)*100:null;
+  let h=`<div class="tw"><table class="t-rank ai-t10"><thead><tr><th>#</th><th>Ticker</th><th class="ai-hm">Company</th><th>Stance</th><th>OGM</th><th class="ai-hm">Price</th><th class="ai-hm">Target</th><th>Upside</th></tr></thead><tbody>`
+    +order.map((t,i)=>{const s=byT[t],st=AI_STANCE[s.stance]||AI_STANCE.hold,id=_attr(t);
+      return`<tr class="ai-row" onclick="aiToggle('${id}')"><td class="rn">#${i+1}</td><td><span class="tt">${_e(t)}</span> <span class="mt" id="ai-c-${id}">&#9662;</span></td>
+      <td class="ai-hm" style="white-space:normal;min-width:140px">${_e(s.name||'')}</td><td><span class="badge ${st[1]}">${st[0]}</span></td><td>${_n(s.ogm)}</td>
+      <td class="ai-hm">${_usd(s.price)}</td><td class="ai-hm">${_usd(s.target_price)}</td><td class="${pCls(up(s))}">${P(up(s))}</td></tr>
+      <tr class="ai-det" id="ai-d-${id}" style="display:none"><td colspan="8"><div class="ai-dw">
+      <div class="ai-figs"><span class="ai-sm">${_e(s.name||'')} · Price <b>${_usd(s.price)}</b> · Target <b>${_usd(s.target_price)}</b></span><span>P/E <b>${_n(s.pe)}</b> (${P(s.pe_vs_index)} vs index)</span><span>Revenue <b>${P(s.rev_growth)}</b></span><span>EPS rev. 90d <b>${P(s.eps_rev_90d)}</b></span>
+        <span>Earnings <b>${s.earnings_date?fmtDateSl(s.earnings_date):'—'}</b></span><a href="#" onclick="openStock('${id}');return false" style="color:var(--a2)">Stock page &rarr;</a></div>
       <p class="ai-p" style="font-weight:600">${_e(s.headline)}</p>
       <div class="ai-h">Platform</div><p class="ai-p">${_e(s.platform)}</p>
       <div class="ai-h">News</div>${_aiNews(s.news)}
       <div class="ai-h">Risks</div>${_aiRisks(s.risks)}
-      <div class="ai-h">Conclusion</div><p class="ai-p">${_e(s.conclusion)}</p></div>`;}).join('');
-  if(c.comparison)h+=`<div class="ai-sum"><div class="ai-h" style="margin-top:0">Comparison</div><p class="ai-p">${_e(c.comparison)}</p></div>`;
+      <div class="ai-h">Conclusion</div><p class="ai-p">${_e(s.conclusion)}</p></div></td></tr>`;}).join('')+'</tbody></table></div>';
+  if(c.summary||c.market||c.comparison)h+=`<details class="ai-card"><summary style="cursor:pointer;font-weight:600">Summary and comparison</summary>
+    ${c.summary?`<p class="ai-p" style="margin-top:10px">${_e(c.summary)}</p>`:''}${c.market?`<div class="ai-h">Market</div><p class="ai-p">${_e(c.market)}</p>`:''}
+    ${c.comparison?`<div class="ai-h">Comparison</div><p class="ai-p">${_e(c.comparison)}</p>`:''}${_aiNotes(c)}</details>`;
   return h;
+}
+function aiToggle(t){
+  const d=document.getElementById('ai-d-'+t),c=document.getElementById('ai-c-'+t);if(!d)return;
+  const open=d.style.display==='none';d.style.display=open?'':'none';if(c)c.innerHTML=open?'&#9652;':'&#9662;';
 }
 function _aiTrade(p){
   const l=p.legs||[],x=fmtDateSl(p.expiry);
