@@ -380,6 +380,21 @@ tbody td{padding:6px 10px;vertical-align:middle}
 .tn-pend{display:inline-block;min-width:18px;padding:1px 5px;border-radius:9px;background:var(--red);color:#fff;font-size:10px;font-weight:800;text-align:center;margin-left:5px;line-height:1.4}
 .tn-acct{display:none}
 body.ro .wr{display:none!important}
+.ai-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:12px}
+.ai-card h3{font-size:14px;margin:0 0 4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ai-figs{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:4px 0 10px}
+.ai-figs b{color:var(--text);font-weight:600}
+.ai-p{font-size:12.5px;line-height:1.55;margin:0 0 9px;white-space:pre-wrap}
+.ai-h{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:10px 0 5px}
+.ai-news{list-style:none;margin:0;padding:0;font-size:12px}
+.ai-news li{padding:3px 0 3px 14px;position:relative;line-height:1.45}
+.ai-news li:before{content:'';position:absolute;left:2px;top:9px;width:6px;height:6px;border-radius:50%;background:var(--muted)}
+.ai-news li.positive:before{background:var(--green)}.ai-news li.negative:before{background:var(--red)}
+.ai-news a{color:var(--a2);text-decoration:none}.ai-news a:hover{text-decoration:underline}
+.ai-risks{margin:0;padding-left:18px;font-size:12px;line-height:1.5}
+.ai-job{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:9px 13px;margin-bottom:9px;font-size:12px}
+.ai-sum{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:13px 16px;margin-bottom:14px}
+#ai-list tr{cursor:pointer}
 body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
 @media (max-width:1300px){.ov-grid{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:1000px){.ov-layout{grid-template-columns:minmax(0,1fr)}.ov-side .market-panel{position:static}}
@@ -530,6 +545,7 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
         <div class="tn-dd-item" onclick="navTo('dips')">Dip Capture</div>
         <div class="tn-dd-item" onclick="navTo('options')">Options Radar</div>
         <div class="tn-dd-item" onclick="navTo('ideas')">Option Log</div>
+        <div class="tn-dd-item" onclick="navTo('ai')">AI Analysis</div>
         <div class="tn-dd-item" onclick="navTo('stock')">Stock Analysis</div>
       </div>
     </div>
@@ -905,8 +921,26 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
     <div class="chart-title" style="margin:4px 2px 8px">Log</div>
     <div class="tw"><table class="t-rank" id="ij-table"><thead><tr><th>#</th><th>Ticker</th><th>Trade</th><th>Source</th><th>Opened</th><th>Entry</th><th>Now / exit</th><th>Result</th><th>Status</th></tr></thead>
       <tbody id="ij-body"><tr><td colspan="9" style="text-align:center;padding:24px;color:var(--muted)">Loading&hellip;</td></tr></tbody></table></div>
-    <div class="opt-legend"><b>Kako deluje Option Log.</b> Vsak trgovalni dan po zaprtju borze izračun pripravi predloge za vse delnice s signalom. Vsak nov predlog za nakup se tu odpre po sredinski ceni (na pol med bid in ask) in se vsak dan ovrednoti po Yahoojevih cenah. Zapre se po pravilih s kartice: posamezna opcija pri +100&nbsp;% ali −50&nbsp;%, 21 dni pred rokom ali ko signal izgine; straddle pri +50&nbsp;% ali −40&nbsp;%; straddle čez earnings prvi trgovalni dan po objavi. Iste delnice v isti smeri Option Log 14 dni po zaprtju ne odpre znova. Število pogodb je po privzetih pravilih (5.000&nbsp;€ za opcije, največ 3.000&nbsp;€ na posel).<br>
+    <div class="opt-legend"><b>Kako deluje Option Log.</b> Vsak trgovalni dan po zaprtju borze izračun pripravi predloge za vse delnice s signalom. Vsak nov predlog za nakup se tu odpre po sredinski ceni (na pol med bid in ask) in se vsak dan ovrednoti po Yahoojevih cenah. Zapre se po pravilih s kartice: posamezna opcija pri +100&nbsp;% ali −50&nbsp;%, 21 dni pred rokom ali ko signal izgine; straddle pri +50&nbsp;% ali −40&nbsp;%; straddle čez earnings prvi trgovalni dan po objavi. Iste delnice v isti smeri Option Log 14 dni po zaprtju ne odpre znova. Posli iz AI Analysis (vir „AI Analysis“) so ločeni od dnevnih: zapre jih le cilj, stop ali čas (spread pri 75&nbsp;% največjega dobička ali −50&nbsp;%). Število pogodb je po privzetih pravilih (5.000&nbsp;€ za opcije, največ 3.000&nbsp;€ na posel).<br>
     Option Log ni simulacija enega računa: odpre vse predloge hkrati, kar bi pravilo o skupni izgubi preseglo. Pove pa, ali pravila v povprečju prinašajo dobiček. Prodaja pogosto ni mogoča po sredinski ceni, zato je resnični izid nekoliko slabši od zapisanega.</div>
+  </div>
+
+<!-- ═══ AI ANALIZE (analyses.py + analysis_worker.py) ══════════════════════════ -->
+  <div class="sec" id="sec-ai">
+    <div class="scanbar"><span id="ai-txt">Loading&hellip;</span><span class="scanbar-ts" id="ai-ts"></span></div>
+    <div class="toolbar wr">
+      <button class="btn" id="ai-b-top10" onclick="aiStart('top10')">ANALYZE TOP 10</button>
+      <button class="btn" id="ai-b-options" onclick="aiStart('options')">ANALYZE OPTIONS</button>
+      <span id="ai-worker" class="mt"></span>
+    </div>
+    <div id="ai-jobs"></div>
+    <div id="ai-view" style="display:none"></div>
+    <div id="ai-list-wrap">
+      <div class="chart-title" style="margin:4px 2px 8px">Reports</div>
+      <div class="tw"><table class="t-rank"><thead><tr><th>#</th><th>Report</th><th>Type</th><th>Stocks</th><th>Summary</th></tr></thead>
+        <tbody id="ai-list"><tr><td colspan="5" style="text-align:center;padding:24px;color:var(--muted)">Loading&hellip;</td></tr></tbody></table></div>
+    </div>
+    <div class="opt-legend"><b>Kako deluje AI Analysis.</b> Gumb zažene analizo v Claude Code na skrbnikovem računalniku, zato mora tam teči <b>analysis_worker.py</b> (zažene se ročno). <b>Top 10</b> vzame 10 delnic z najvišjim OGM score v Growth Radarju, podatke platforme in novice s spleta, ter za vsako napiše oceno, tveganja in sklep. <b>Options</b> najprej v kodi platforme oceni bikovske posle (call in bull call spread) za 25 delnic z najvišjim OGM score, ki imajo BUY: moč signala (30&nbsp;%), dobiček pri ciljni ceni analitikov (30&nbsp;%), kako poceni so opcije (20&nbsp;%) in strošek razmika bid/ask (20&nbsp;%). Claude za 20 najboljših prebere novice in izbere 10, največ 2 na delnico. Cene, velikosti in izračuni so iz platforme, Claude jih ne spreminja; izbrani posli gredo v Option Log (vir „AI Analysis“). 10 predlogov skupaj presega proračun za opcije: to je izbor kandidatov, ne portfelj. Poročila se shranjujejo. To ni finančni nasvet.</div>
   </div>
 
 <!-- ═══ RAČUN ════════════════════════════════════════════════════════════════ -->
@@ -1267,8 +1301,8 @@ function setMsg(id,html,col){const el=document.getElementById(id);if(!el)return;
 
 /* ── navigation ──────────────────────────────────────────────────────────── */
 const NAV_T={overview:'Market Overview',options:'Options Radar',scanner:'Growth Radar',stock:'Single Stock',portfolio:'Boring Million Portfolio',watchlist:'Watchlist',sell:'Sell Radar',sectors:'Sectors',calendar:'Calendar',bottom:'Correction Finder'};
-const NAV_L={ideas:loadIdeasJournal,account:loadAccount,scanner:loadScanner,stock:()=>{},overview:loadOverview,options:loadOptions,myportfolio:()=>{},portfolio:loadPortfolio,watchlist:loadWatchlist,sell:loadSell,bottom:loadBottomOnNav,dividends:loadDividends,dips:loadDips,sectors:loadSectors,calendar:loadCalendar};
-const NAV_GROUP={overview:"overview",options:"analysis",ideas:"analysis",account:"account",scanner:"analysis",bottom:"analysis",sell:"analysis",dividends:"analysis",dips:"analysis",stock:"analysis",portfolio:"portfolio",myportfolio:"portfolio",watchlist:"portfolio",sectors:"overview",calendar:"overview","cal-earnings":"overview","cal-economic":"overview","cal-dividends":"overview"};
+const NAV_L={ai:loadAi,ideas:loadIdeasJournal,account:loadAccount,scanner:loadScanner,stock:()=>{},overview:loadOverview,options:loadOptions,myportfolio:()=>{},portfolio:loadPortfolio,watchlist:loadWatchlist,sell:loadSell,bottom:loadBottomOnNav,dividends:loadDividends,dips:loadDips,sectors:loadSectors,calendar:loadCalendar};
+const NAV_GROUP={overview:"overview",options:"analysis",ideas:"analysis",ai:"analysis",account:"account",scanner:"analysis",bottom:"analysis",sell:"analysis",dividends:"analysis",dips:"analysis",stock:"analysis",portfolio:"portfolio",myportfolio:"portfolio",watchlist:"portfolio",sectors:"overview",calendar:"overview","cal-earnings":"overview","cal-economic":"overview","cal-dividends":"overview"};
 function toggleMenu(open){
   // ☰ menu on narrow screens: the links show only while the nav has .menu-open
   document.querySelector('.topnav').classList.toggle('menu-open',open);
@@ -3952,10 +3986,12 @@ function _ideaCell(o){
 function _ideaOrd(o){const i=o.idea;return!i?null:i.verdict==='buy'?0:1;}
 
 /* ═══ DNEVNIK PREDLOGOV (/api/ideas/journal) ═══════════════════════════════ */
-const SRC_TXT={growth:'Growth Radar',sell:'Sell Radar',event:'earnings',squeeze:'squeeze',user:'manual'};
+const SRC_TXT={growth:'Growth Radar',sell:'Sell Radar',event:'earnings',squeeze:'squeeze',user:'manual',ai:'AI Analysis'};
 function _journalLegs(legs){
   if(!legs||!legs.length)return'—';
   const l=legs[0];
+  // a spread has a sold leg (AI Analysis): "bull call 180/230"
+  if(legs.length===2&&legs.some(x=>x.side==='sell'))return`${l.right==='C'?'bull call':'bear put'} ${_strike(legs[0].strike)}/${_strike(legs[1].strike)} · ${fmtDateSl(l.expiry)}`;
   return(legs.length===2?'straddle':l.right==='C'?'call':'put')+` ${_strike(l.strike)} · ${fmtDateSl(l.expiry)}`;
 }
 async function loadIdeasJournal(){
@@ -4000,6 +4036,141 @@ function renderIdeasJournal(d){
       <td class="${pCls(e.pnl)}">${P(e.pnl)}</td>
       <td>${open?'<span class="badge bb">open</span>':`<span class="badge bx">${escHtml(e.exit_reason||'closed')}</span>`}</td></tr>`;
   }).join(''):empty(9,'The log is empty');
+}
+
+/* ═══ AI ANALIZE (/api/analyses) ═══════════════════════════════════════════
+   Buttons for the admin (the server refuses everyone else), the jobs' status
+   (polled while one is active and the page is open), the report list and the
+   two report views. Every text from Claude is escaped; links only to http(s). */
+let _aiPoll=null,_aiData=null;
+const AI_KIND={top10:'Top 10',options:'Options'};
+const AI_STANCE={buy:['BUY','bg'],hold:['HOLD','bb'],wait:['WAIT','bx'],avoid:['AVOID','br']};
+const _e=s=>escHtml(String(s==null?'':s));
+function _aiUrl(u){return/^https?:\/\//i.test(u||'')?_attr(u):null;}
+function _aiTime(iso){if(!iso)return'—';const d=new Date(iso);return isNaN(d)?'—':d.toLocaleString('sl-SI',{day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'});}
+async function loadAi(){
+  clearTimeout(_aiPoll);
+  try{
+    const r=await fetch(API+'/api/analyses',{signal:AbortSignal.timeout(20000)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    _aiData=await r.json();renderAi(_aiData);
+  }catch(e){setMsg('ai-txt','Could not load the reports — '+e.message,'var(--red)');}
+}
+function renderAi(d){
+  const reps=d.reports||[],jobs=d.jobs||[],w=d.worker||{};
+  setMsg('ai-txt',reps.length?`${reps.length} ${reps.length===1?'poročilo':reps.length===2?'poročili':reps.length<5?'poročila':'poročil'} · zadnje ${_aiTime(reps[0].created_at)}`:'Poročil še ni.','');
+  document.getElementById('ai-worker').innerHTML=w.online
+    ?`<span class="badge bg">worker online</span> zadnji stik ${_aiTime(w.last_seen)}`
+    :`<span class="badge bx">worker offline</span> na računalniku zaženi <b>python analysis_worker.py</b>${w.last_seen?' · zadnji stik '+_aiTime(w.last_seen):''}`;
+  const active=jobs.filter(j=>['preparing','ready','running'].includes(j.status));
+  ['top10','options'].forEach(k=>{const b=document.getElementById('ai-b-'+k);if(b)b.disabled=active.some(j=>j.kind===k);});
+  const dayAgo=Date.now()-864e5;
+  const shown=jobs.filter(j=>active.includes(j)||(['failed','expired'].includes(j.status)&&new Date(j.finished_at||j.requested_at).getTime()>dayAgo&&!jobs.some(x=>x.kind===j.kind&&x.id>j.id)));
+  document.getElementById('ai-jobs').innerHTML=shown.map(j=>{
+    const st={preparing:['preparing data','bb','Platforma pripravlja podatke'+(j.kind==='options'?' in cene opcij (nekaj minut).':'.')],
+      ready:['waiting for worker','bx',w.online?'Posrednik jo prevzame v največ minuti.':'Čaka, da na računalniku zaženeš analysis_worker.py.'],
+      running:['running','bb',`Claude Code analizira od ${_aiTime(j.started_at)}; analiza z novicami traja 5–15 minut.`],
+      failed:['failed','br',j.error||''],expired:['expired','bx',j.error||'']}[j.status];
+    return`<div class="ai-job"><b>${AI_KIND[j.kind]||_e(j.kind)}</b><span class="badge ${st[1]}">${st[0]}</span><span class="mt" style="flex:1;min-width:200px">${_e(st[2])}</span>
+      <span class="mt">${_aiTime(j.requested_at)}</span>${active.includes(j)?`<button class="btn-sm wr" onclick="aiCancel(${j.id})">Cancel</button>`:''}</div>`;}).join('');
+  document.getElementById('ai-list').innerHTML=reps.length?reps.map((x,i)=>`<tr onclick="aiOpen(${x.id})">
+      <td class="rn">#${reps.length-i}</td><td style="white-space:nowrap"><b>${_aiTime(x.created_at)}</b></td>
+      <td><span class="badge ${x.kind==='options'?'bg':'bb'}">${AI_KIND[x.kind]||_e(x.kind)}</span></td>
+      <td style="white-space:normal;min-width:160px;font-size:11px">${(x.tickers||[]).map(_e).join(', ')}</td>
+      <td style="white-space:normal;min-width:280px;font-size:11px;color:var(--muted)">${_e((x.summary||'').slice(0,220))}${(x.summary||'').length>220?'&hellip;':''}</td></tr>`).join('')
+    :`<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--muted)">Poročil še ni. Skrbnik jih ustvari z gumboma zgoraj.</td></tr>`;
+  if(active.length&&document.getElementById('sec-ai').classList.contains('active'))_aiPoll=setTimeout(loadAi,10000);
+}
+// New York trading hours (holidays not known): outside them Yahoo has no option quotes
+function _usOpen(){const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',minute:'numeric',hour12:false}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+  const m=(+p.hour%24)*60+(+p.minute);return!['Sat','Sun'].includes(p.weekday)&&m>=570&&m<960;}
+async function aiStart(kind){
+  if(kind==='options'&&!_usOpen()&&!confirm('Ameriška borza je zaprta, zato Yahoo ne daje ponudb za opcije: cene bodo okvirne (zadnji posli) in posli ne bodo zapisani v Option Log. Analizo opcij je najbolje zagnati med 15.30 in 22.00 po našem času. Vseeno nadaljujem?'))return;
+  const b=document.getElementById('ai-b-'+kind);if(b)b.disabled=true;
+  try{
+    const r=await fetch(API+'/api/analyses/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){alert(d.detail||('HTTP '+r.status));if(b)b.disabled=false;return;}
+  }catch(e){alert('Napaka: '+e.message);if(b)b.disabled=false;return;}
+  loadAi();
+}
+async function aiCancel(id){
+  if(!confirm('Prekličem to analizo?'))return;
+  await fetch(API+'/api/analyses/jobs/'+id+'/cancel',{method:'POST'}).catch(()=>{});
+  loadAi();
+}
+function aiBack(){document.getElementById('ai-view').style.display='none';document.getElementById('ai-list-wrap').style.display='';window.scrollTo(0,0);}
+async function aiOpen(id){
+  const v=document.getElementById('ai-view');
+  v.style.display='';v.innerHTML='<div class="mt" style="padding:20px"><span class="spin"></span>Loading&hellip;</div>';
+  document.getElementById('ai-list-wrap').style.display='none';
+  try{
+    const r=await fetch(API+'/api/analyses/'+id,{signal:AbortSignal.timeout(20000)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    v.innerHTML=`<div class="toolbar"><button class="btn" onclick="aiBack()">&larr; All reports</button><span class="mt">${_e(d.title)}${d.data_as_of?' · podatki platforme '+_aiTime(d.data_as_of):''}${d.meta&&d.meta.duration_s?' · analiza '+Math.round(d.meta.duration_s/60)+' min':''}</span></div>`
+      +(d.kind==='options'?_aiOptions(d.content):_aiTop10(d.content));
+    window.scrollTo(0,0);
+  }catch(e){v.innerHTML=`<div class="mt" style="padding:20px;color:var(--red)">Could not load the report — ${_e(e.message)}</div>`;}
+}
+function _aiNews(items){
+  if(!items||!items.length)return'<div class="mt">Brez novic.</div>';
+  return'<ul class="ai-news">'+items.map(n=>{const u=_aiUrl(n.url);
+    const t=u?`<a href="${u}" target="_blank" rel="noopener noreferrer">${_e(n.title)}</a>`:_e(n.title);
+    return`<li class="${n.tone==='positive'||n.tone==='negative'?n.tone:''}">${t}<span class="mt"> · ${_e(n.source||'')}${n.date?' · '+_e(n.date):''}</span></li>`;}).join('')+'</ul>';
+}
+function _aiRisks(items){return items&&items.length?'<ul class="ai-risks">'+items.map(x=>`<li>${_e(x)}</li>`).join('')+'</ul>':'<div class="mt">—</div>';}
+function _aiNotes(c){return c.notes&&c.notes.length?`<div class="mt" style="margin:6px 2px 12px">Opombe preverjanja: ${c.notes.map(_e).join(' ')}</div>`:'';}
+function _aiTop10(c){
+  const P=v=>v==null?'—':(v>0?'+':'')+_n(v)+'&nbsp;%';
+  let h=`<div class="ai-sum"><p class="ai-p">${_e(c.summary)}</p>${c.market?`<div class="ai-h">Market</div><p class="ai-p">${_e(c.market)}</p>`:''}
+    ${c.ranking&&c.ranking.length?`<div class="ai-h">Ranking</div><div style="font-size:12.5px">${c.ranking.map((t,i)=>`${i+1}. <b>${_e(t)}</b>`).join(' &nbsp; ')}</div>`:''}</div>`+_aiNotes(c);
+  h+=(c.stocks||[]).map(s=>{const st=AI_STANCE[s.stance]||AI_STANCE.hold;
+    return`<div class="ai-card"><h3><span class="tt" style="cursor:pointer" onclick="openStock('${_attr(s.ticker)}')">${_e(s.ticker)}</span><span style="font-weight:500">${_e(s.name||'')}</span><span class="badge ${st[1]}">${st[0]}</span></h3>
+      <div class="ai-figs"><span>OGM <b>${_n(s.ogm)}</b></span><span>Price <b>${_usd(s.price)}</b></span><span>Target <b>${_usd(s.target_price)}</b></span>
+        <span>P/E <b>${_n(s.pe)}</b> (${P(s.pe_vs_index)} vs index)</span><span>Revenue <b>${P(s.rev_growth)}</b></span><span>EPS rev. 90d <b>${P(s.eps_rev_90d)}</b></span>
+        <span>Earnings <b>${s.earnings_date?fmtDateSl(s.earnings_date):'—'}</b></span></div>
+      <p class="ai-p" style="font-weight:600">${_e(s.headline)}</p>
+      <div class="ai-h">Platform</div><p class="ai-p">${_e(s.platform)}</p>
+      <div class="ai-h">News</div>${_aiNews(s.news)}
+      <div class="ai-h">Risks</div>${_aiRisks(s.risks)}
+      <div class="ai-h">Conclusion</div><p class="ai-p">${_e(s.conclusion)}</p></div>`;}).join('');
+  if(c.comparison)h+=`<div class="ai-sum"><div class="ai-h" style="margin-top:0">Comparison</div><p class="ai-p">${_e(c.comparison)}</p></div>`;
+  return h;
+}
+function _aiTrade(p){
+  const l=p.legs||[],x=fmtDateSl(p.expiry);
+  return p.structure==='bull_call'?`Bull call spread ${_strike(l[0].strike)}/${_strike(l[1].strike)} · ${x}`:`Call ${_strike(l[0].strike)} · ${x}`;
+}
+function _aiOptions(c){
+  const P=v=>v==null?'—':(v>0?'+':'')+_n(v*100,0)+'&nbsp;%';
+  const picks=c.picks||[];
+  let h=`<div class="ai-sum"><p class="ai-p">${_e(c.summary)}</p>
+    <div class="mt">${picks.length} ${picks.length===1?'posel':picks.length===2?'posla':picks.length<5?'posli':'poslov'} od ${c.candidates_total??'—'} kandidatov · največ 2 na delnico · pravila: ${_eur(c.rules&&c.rules.max_trade_eur)} na posel, največja izguba ${_eur(c.rules&&c.rules.max_loss_eur)}, proračun ${_eur(c.rules&&c.rules.budget_eur)}</div></div>`+_aiNotes(c);
+  h+=`<div class="tw"><table class="t-rank"><thead><tr><th>#</th><th>Ticker</th><th>Trade</th><th>Cost</th><th>Breakeven</th><th>At target</th><th>Max profit</th><th>Score</th><th>Option Log</th></tr></thead><tbody>`
+    +picks.map(p=>`<tr onclick="document.getElementById('ai-p-${_attr(p.id)}').scrollIntoView({behavior:'smooth'})" style="cursor:pointer">
+      <td class="rn">#${p.rank}</td><td><span class="tt">${_e(p.ticker)}</span></td><td>${_aiTrade(p)}${p.indicative?' <span class="badge bx" title="Borza je bila zaprta: cena je zadnji posel">indicative</span>':''}</td>
+      <td>${_eur(p.per_contract_eur)} × ${p.contracts}<br><span class="mt">${_eur(p.total_eur)}</span></td>
+      <td>${_usd(p.breakeven)}<br><span class="mt">${P(p.breakeven_move)}</span></td>
+      <td class="${pCls(p.payoff_at_target)}">${P(p.payoff_at_target)}<br><span class="mt">${_usd(p.target_price)}</span></td>
+      <td>${p.max_profit_eur==null?'<span class="mt">unlimited</span>':_eur(p.max_profit_eur)}</td>
+      <td><b>${_n(p.score&&p.score.total)}</b></td>
+      <td>${p.journal_id?'<span class="badge bg">logged</span>':`<span class="mt">${_e(p.journal||'—')}</span>`}</td></tr>`).join('')+'</tbody></table></div>';
+  h+=picks.map(p=>{const s=(p.score||{}).parts||{},ex=p.exit||{};
+    return`<div class="ai-card" id="ai-p-${_attr(p.id)}"><h3><span class="mt">#${p.rank}</span><span class="tt" style="cursor:pointer" onclick="openStockVol('${_attr(p.ticker)}')">${_e(p.ticker)}</span><span>${_aiTrade(p)}</span><span class="badge bb">OGM ${_n(p.ogm)}</span></h3>
+      <div class="ai-figs"><span>Spot <b>${_usd(p.spot)}</b></span><span>Premium <b>${_usd(p.premium)}</b>/share</span><span>Contracts <b>${p.contracts}</b></span>
+        <span>Probability of profit <b>${p.pop==null?'—':Math.round(p.pop*100)+'&nbsp;%'}</b></span><span>IV <b>${_e(p.iv_signal||'—')}</b></span>
+        <span>Score: signal ${s.signal??'—'} · payoff ${s.payoff??'—'} · IV ${s.iv??'—'} · cost ${s.cost??'—'}</span>
+        <span>Exit: target ${_usd(ex.tp_price)} · stop ${_usd(ex.sl_price)} · close by ${ex.close_by?fmtDateSl(ex.close_by):'—'}</span></div>
+      <p class="ai-p">${_e(p.rationale)}</p>${p.caution?`<p class="ai-p" style="color:var(--yellow)">${_e(p.caution)}</p>`:''}
+      <div class="ai-h">News</div>${_aiNews(p.news)}
+      <div class="ai-h">Risks</div>${_aiRisks(p.risks)}
+      ${(p.warnings||[]).length?`<div class="ai-h">Platform warnings</div>${_aiRisks(p.warnings)}`:''}</div>`;}).join('');
+  if((c.dropped||[]).length)h+=`<details class="ai-card"><summary style="cursor:pointer;font-weight:600">Left out (${c.dropped.length})</summary><ul class="ai-risks" style="margin-top:8px">`
+    +c.dropped.map(x=>`<li><b>${_e(x.ticker)}</b> ${x.structure==='bull_call'?'bull call spread':'call'} (score ${_n(x.score)}): ${_e(x.reason)}</li>`).join('')+'</ul></details>';
+  if((c.skipped||[]).length)h+=`<details class="ai-card"><summary style="cursor:pointer;font-weight:600">No trade from the platform (${c.skipped.length})</summary><ul class="ai-risks" style="margin-top:8px">`
+    +c.skipped.map(x=>`<li><b>${_e(x.ticker)}</b>: ${_e(x.why)}</li>`).join('')+'</ul></details>';
+  return h;
 }
 
 /* ── init ─────────────────────────────────────────────────────────────────── */
