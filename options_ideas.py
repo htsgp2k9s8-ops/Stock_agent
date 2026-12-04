@@ -1130,11 +1130,13 @@ def _open_entry(db: sqlite3.Connection, session: str, idea: dict) -> int | None:
     """A journal entry for a new "buy", unless the stock already has one open in
     that direction or closed one within REENTRY_DAYS."""
     t, view = idea["ticker"], idea["view"]
-    if db.execute("SELECT 1 FROM idea_journal WHERE ticker = ? AND view = ? AND status = 'open'", (t, view)).fetchone():
+    # the AI Analysis's entries (source "ai") are a track of their own: they don't block these
+    if db.execute("SELECT 1 FROM idea_journal WHERE ticker = ? AND view = ? AND status = 'open' AND source != 'ai'",
+                  (t, view)).fetchone():
         return None
     since = (date.fromisoformat(session) - timedelta(days=REENTRY_DAYS)).isoformat()
-    if db.execute("SELECT 1 FROM idea_journal WHERE ticker = ? AND view = ? AND status = 'closed' AND closed >= ?",
-                  (t, view, since)).fetchone():
+    if db.execute("SELECT 1 FROM idea_journal WHERE ticker = ? AND view = ? AND status = 'closed' AND closed >= ? "
+                  "AND source != 'ai'", (t, view, since)).fetchone():
         return None
     ex = idea["exit"]
     legs = [{"right": q["right"], "strike": q["strike"], "expiry": q["expiry"], "symbol": q.get("symbol")}
@@ -1156,8 +1158,44 @@ def _open_entry(db: sqlite3.Connection, session: str, idea: dict) -> int | None:
     return jid
 
 
+def open_ai_entry(pick: dict, session: str) -> int | None:
+    """An Option Log entry for a pick of the AI Analysis (analyses.py): a call or a
+    bull call spread at the platform's mid prices, closed by its own exit rules
+    (no "signal gone"). None when the same trade on the stock is already open."""
+    legs = [{"right": l["right"], "strike": l["strike"], "expiry": l["expiry"], "symbol": l.get("symbol"),
+             "side": l.get("side") or "buy"} for l in pick["legs"]]
+    ex = pick.get("exit") or {}
+    entry = float(pick["premium"])
+    db = _connect()
+    try:
+        if db.execute("SELECT 1 FROM idea_journal WHERE ticker = ? AND structure = ? AND source = 'ai' AND status = 'open'",
+                      (pick["ticker"], pick["structure"])).fetchone():
+            return None
+        bought = [l for l in pick["legs"] if (l.get("side") or "buy") == "buy"]
+        with db:
+            cur = db.execute(
+                "INSERT INTO idea_journal (opened, ticker, view, horizon, source, structure, legs, expiry, entry, "
+                "contracts, spot_open, iv_open, earnings_at, take_profit, stop, days_left, status, last_date, "
+                "last_value, last_spot, pnl) VALUES (?,?,'up',?,'ai',?,?,?,?,?,?,?,NULL,?,?,?,'open',?,?,?,0)",
+                (session, pick["ticker"], pick.get("horizon") or "leaps", pick["structure"], json.dumps(legs),
+                 pick["expiry"], entry, pick.get("contracts"), pick.get("spot"),
+                 sum(l["iv"] for l in bought) / len(bought) if bought and all(l.get("iv") for l in bought) else None,
+                 ex.get("take_profit"), ex.get("stop"), ex.get("days_left"), session, entry, pick.get("spot")))
+            jid = cur.lastrowid
+            db.execute("INSERT OR REPLACE INTO idea_marks (journal_id, date, value, spot, note) VALUES (?,?,?,?,?)",
+                       (jid, session, entry, pick.get("spot"), "opened (AI Analysis)"))
+        return jid
+    finally:
+        db.close()
+
+
+def _sign(leg: dict) -> int:
+    return -1 if leg.get("side") == "sell" else 1
+
+
 def _value(legs: list[dict], chains: dict) -> float | None:
-    """Today's value per share at the mids; None when any leg has no usable quote."""
+    """Today's value per share at the mids (a sold leg counts against); None when
+    any leg has no usable quote."""
     total = 0.0
     for leg in legs:
         ch = chains.get(leg["expiry"])
@@ -1172,16 +1210,17 @@ def _value(legs: list[dict], chains: dict) -> float | None:
             return None
         bid, ask = float(bid), float(ask)
         if bid > 0 and ask >= bid:
-            total += (bid + ask) / 2
+            total += _sign(leg) * (bid + ask) / 2
         elif bid == 0 and 0 < ask <= 0.10:          # nearly worthless: no bid, a token ask
-            total += ask / 2
+            total += _sign(leg) * ask / 2
         else:
             return None
     return total
 
 
 def _intrinsic(legs: list[dict], spot: float) -> float:
-    return sum(max(0.0, spot - l["strike"]) if l["right"] == "C" else max(0.0, l["strike"] - spot) for l in legs)
+    return sum(_sign(l) * (max(0.0, spot - l["strike"]) if l["right"] == "C" else max(0.0, l["strike"] - spot))
+               for l in legs)
 
 
 def _close(db, e: dict, session: str, value: float, reason: str) -> None:
