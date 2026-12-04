@@ -107,3 +107,4 @@ index_currency.json.tmp
 analyses.db
 analyses.db-wal
 analyses.db-shm
+analysis_worker.log
