@@ -48,6 +48,7 @@ import volatility as vol
 import indices
 import auth
 import options_ideas as ideas
+import analyses
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -1754,6 +1755,43 @@ def ideas_journal():
     """Dnevnik predlogov: every trade idea the daily run opened, valued daily
     until an exit rule closed it, with the totals and the latest day's ideas."""
     return ideas.journal()
+
+
+# ─── AI Analysis (analyses.py): the admin's buttons, Claude Code on their PC ────
+def _analysis_prepare(kind: str, user: dict):
+    """The callable that gathers a job's data, run on the job's own thread: top10
+    reads only the scan cache and the recorded volatility; options prices the
+    bullish trades now (Yahoo, paced like the daily run)."""
+    settings = {**auth.DEFAULT_SETTINGS, **(user.get("settings") or {})}
+    stocks = list(_cache.get("stocks") or [])
+    scan_at = _cache.get("updated_at")
+    if kind == "top10":
+        def run():
+            daily = ideas.latest_ideas()
+            return analyses.top10_input(stocks, lambda t: (_cache.get("chart_data") or {}).get(t),
+                                        ideas.recorded_row, daily.get, scan_at)
+        return run
+
+    def run():
+        _, sell = _signal_maps()
+        with dp.patient_yahoo():
+            found = analyses.option_candidates(
+                stocks,
+                lambda t, g: ideas.idea_for(t, "auto", settings, {"status": g.get("status"), "ogm": g.get("ogm")},
+                                            (sell or {}).get(t), MIN_MARKET_CAP),
+                ideas._rank, ideas.growth_up, vol.IV_RANK_MIN_DAYS)
+        return analyses.options_input(found, settings, scan_at)
+    return run
+
+
+def _analysis_busy() -> str | None:
+    if _cache.get("scanning") or vol._state.get("running") or ideas._state.get("running"):
+        return ("Dnevni sken ali beleženje volatilnosti trenutno teče. Analizo opcij zaženi, ko se konča, "
+                "da Yahoo ne dobi dvojnih klicev.")
+    return None
+
+
+analyses.install(app, prepare_for=_analysis_prepare, busy=_analysis_busy, journal=ideas.open_ai_entry)
 
 
 _radar_cache: dict = {"key": None, "data": None}

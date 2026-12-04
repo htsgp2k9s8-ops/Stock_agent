@@ -102,3 +102,8 @@ index_pe.json
 index_pe.json.tmp
 index_currency.json
 index_currency.json.tmp
+
+# AI Analysis (analyses.py): jobs and reports, written on the server
+analyses.db
+analyses.db-wal
+analyses.db-shm
