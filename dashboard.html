@@ -940,7 +940,6 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
       <div class="tw"><table class="t-rank"><thead><tr><th>#</th><th>Report</th><th>Type</th><th>Stocks</th><th>Summary</th></tr></thead>
         <tbody id="ai-list"><tr><td colspan="5" style="text-align:center;padding:24px;color:var(--muted)">Loading&hellip;</td></tr></tbody></table></div>
     </div>
-    <div class="opt-legend"><b>Kako deluje AI Analysis.</b> Gumb zažene analizo v Claude Code na skrbnikovem računalniku, zato mora tam teči <b>analysis_worker.py</b> (zažene se ročno). <b>Top 10</b> vzame 10 delnic z najvišjim OGM score v Growth Radarju, podatke platforme in novice s spleta, ter za vsako napiše oceno, tveganja in sklep. <b>Options</b> najprej v kodi platforme oceni bikovske posle (call in bull call spread) za 25 delnic z najvišjim OGM score, ki imajo BUY: moč signala (30&nbsp;%), dobiček pri ciljni ceni analitikov (30&nbsp;%), kako poceni so opcije (20&nbsp;%) in strošek razmika bid/ask (20&nbsp;%). Claude za 20 najboljših prebere novice in izbere 10, največ 2 na delnico. Cene, velikosti in izračuni so iz platforme, Claude jih ne spreminja; izbrani posli gredo v Option Log (vir „AI Analysis“). 10 predlogov skupaj presega proračun za opcije: to je izbor kandidatov, ne portfelj. Poročila se shranjujejo. To ni finančni nasvet.</div>
   </div>
 
 <!-- ═══ RAČUN ════════════════════════════════════════════════════════════════ -->
