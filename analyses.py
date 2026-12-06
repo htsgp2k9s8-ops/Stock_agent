@@ -2,7 +2,7 @@
 analyses.py — AI analize: gumb na platformi, analiza v Claude Code na uporabnikovem računalniku
 
 The user's design (2026-12-04): the admin presses ANALYZE TOP 10 or ANALYZE
-OPTIONS on the "AI Analysis" page; Claude Code on their PC (their Claude
+OPTIONS on the "AI Report" page (named "AI Analysis" at first); Claude Code on their PC (their Claude
 subscription, started by analysis_worker.py) does the analysis with news from the
 web, and the report shows on the page for every approved user. The model never
 runs on the server and only the admin can start one: the subscription works for

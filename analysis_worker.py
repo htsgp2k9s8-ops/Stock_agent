@@ -1,5 +1,5 @@
 """
-analysis_worker.py — posrednik za gumbe na strani "AI Analysis"
+analysis_worker.py — posrednik za gumbe na strani "AI Report"
 
 Run it by hand on the PC (the user's choice) and leave the window open:
 
@@ -216,7 +216,7 @@ def main() -> int:
         if err:
             print(f"Prijava ni uspela: {err}")
             return 1
-    log("Prijavljen. Čakam na gumbe na strani AI Analysis (Ctrl+C za konec).")
+    log("Prijavljen. Čakam na gumbe na strani AI Report (Ctrl+C za konec).")
     host = platform.node()
     try:
         while True:

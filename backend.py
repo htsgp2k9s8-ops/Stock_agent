@@ -1766,7 +1766,7 @@ def ideas_journal():
     return ideas.journal()
 
 
-# ─── AI Analysis (analyses.py): the admin's buttons, Claude Code on their PC ────
+# ─── AI Report (analyses.py): the admin's buttons, Claude Code on their PC ──────
 def _analysis_prepare(kind: str, user: dict):
     """The callable that gathers a job's data, run on the job's own thread: top10
     reads only the scan cache and the recorded volatility; options prices the

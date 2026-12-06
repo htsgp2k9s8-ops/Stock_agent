@@ -1130,7 +1130,7 @@ def _open_entry(db: sqlite3.Connection, session: str, idea: dict) -> int | None:
     """A journal entry for a new "buy", unless the stock already has one open in
     that direction or closed one within REENTRY_DAYS."""
     t, view = idea["ticker"], idea["view"]
-    # the AI Analysis's entries (source "ai") are a track of their own: they don't block these
+    # the AI Report's entries (source "ai") are a track of their own: they don't block these
     if db.execute("SELECT 1 FROM idea_journal WHERE ticker = ? AND view = ? AND status = 'open' AND source != 'ai'",
                   (t, view)).fetchone():
         return None
@@ -1159,7 +1159,7 @@ def _open_entry(db: sqlite3.Connection, session: str, idea: dict) -> int | None:
 
 
 def open_ai_entry(pick: dict, session: str) -> int | None:
-    """An Option Log entry for a pick of the AI Analysis (analyses.py): a call or a
+    """An Option Log entry for a pick of the AI Report (analyses.py): a call or a
     bull call spread at the platform's mid prices, closed by its own exit rules
     (no "signal gone"). None when the same trade on the stock is already open."""
     legs = [{"right": l["right"], "strike": l["strike"], "expiry": l["expiry"], "symbol": l.get("symbol"),
@@ -1183,7 +1183,7 @@ def open_ai_entry(pick: dict, session: str) -> int | None:
                  ex.get("take_profit"), ex.get("stop"), ex.get("days_left"), session, entry, pick.get("spot")))
             jid = cur.lastrowid
             db.execute("INSERT OR REPLACE INTO idea_marks (journal_id, date, value, spot, note) VALUES (?,?,?,?,?)",
-                       (jid, session, entry, pick.get("spot"), "opened (AI Analysis)"))
+                       (jid, session, entry, pick.get("spot"), "opened (AI Report)"))
         return jid
     finally:
         db.close()

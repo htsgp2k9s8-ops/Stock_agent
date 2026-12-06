@@ -553,9 +553,13 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
         <div class="tn-dd-item" onclick="navTo('dips')">Dip Capture</div>
         <div class="tn-dd-item" onclick="navTo('options')">Options Radar</div>
         <div class="tn-dd-item" onclick="navTo('ideas')">Option Log</div>
-        <div class="tn-dd-item" onclick="navTo('ai')">AI Analysis</div>
         <div class="tn-dd-item" onclick="navTo('stock')">Stock Analysis</div>
       </div>
+    </div>
+    <!-- no dropdown on the desktop (no tn-has-dd); the phone menu shows its tn-dd as group "AI" -->
+    <div class="tn-item">
+      <span class="tn-link" id="tnl-ai" data-m="AI" onclick="navTo('ai')">AI Report</span>
+      <div class="tn-dd"><div class="tn-dd-item" onclick="navTo('ai')">AI Report</div></div>
     </div>
     <div class="tn-item tn-has-dd">
       <span class="tn-link" id="tnl-portfolio" data-m="Portfolio">Portfolio &#9662;</span>
@@ -929,7 +933,7 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
     <div class="chart-title" style="margin:4px 2px 8px">Log</div>
     <div class="tw"><table class="t-rank" id="ij-table"><thead><tr><th>#</th><th>Ticker</th><th>Trade</th><th>Source</th><th>Opened</th><th>Entry</th><th>Now / exit</th><th>Result</th><th>Status</th></tr></thead>
       <tbody id="ij-body"><tr><td colspan="9" style="text-align:center;padding:24px;color:var(--muted)">Loading&hellip;</td></tr></tbody></table></div>
-    <div class="opt-legend"><b>Kako deluje Option Log.</b> Vsak trgovalni dan po zaprtju borze izračun pripravi predloge za vse delnice s signalom. Vsak nov predlog za nakup se tu odpre po sredinski ceni (na pol med bid in ask) in se vsak dan ovrednoti po Yahoojevih cenah. Zapre se po pravilih s kartice: posamezna opcija pri +100&nbsp;% ali −50&nbsp;%, 21 dni pred rokom ali ko signal izgine; straddle pri +50&nbsp;% ali −40&nbsp;%; straddle čez earnings prvi trgovalni dan po objavi. Iste delnice v isti smeri Option Log 14 dni po zaprtju ne odpre znova. Posli iz AI Analysis (vir „AI Analysis“) so ločeni od dnevnih: zapre jih le cilj, stop ali čas (spread pri 75&nbsp;% največjega dobička ali −50&nbsp;%). Število pogodb je po privzetih pravilih (5.000&nbsp;€ za opcije, največ 3.000&nbsp;€ na posel).<br>
+    <div class="opt-legend"><b>Kako deluje Option Log.</b> Vsak trgovalni dan po zaprtju borze izračun pripravi predloge za vse delnice s signalom. Vsak nov predlog za nakup se tu odpre po sredinski ceni (na pol med bid in ask) in se vsak dan ovrednoti po Yahoojevih cenah. Zapre se po pravilih s kartice: posamezna opcija pri +100&nbsp;% ali −50&nbsp;%, 21 dni pred rokom ali ko signal izgine; straddle pri +50&nbsp;% ali −40&nbsp;%; straddle čez earnings prvi trgovalni dan po objavi. Iste delnice v isti smeri Option Log 14 dni po zaprtju ne odpre znova. Posli iz AI Report (vir „AI Report“) so ločeni od dnevnih: zapre jih le cilj, stop ali čas (spread pri 75&nbsp;% največjega dobička ali −50&nbsp;%). Število pogodb je po privzetih pravilih (5.000&nbsp;€ za opcije, največ 3.000&nbsp;€ na posel).<br>
     Option Log ni simulacija enega računa: odpre vse predloge hkrati, kar bi pravilo o skupni izgubi preseglo. Pove pa, ali pravila v povprečju prinašajo dobiček. Prodaja pogosto ni mogoča po sredinski ceni, zato je resnični izid nekoliko slabši od zapisanega.</div>
   </div>
 
@@ -1312,7 +1316,7 @@ function setMsg(id,html,col){const el=document.getElementById(id);if(!el)return;
 /* ── navigation ──────────────────────────────────────────────────────────── */
 const NAV_T={overview:'Market Overview',options:'Options Radar',scanner:'Growth Radar',stock:'Single Stock',portfolio:'Boring Million Portfolio',watchlist:'Watchlist',sell:'Sell Radar',sectors:'Sectors',calendar:'Calendar',bottom:'Correction Finder'};
 const NAV_L={ai:loadAi,ideas:loadIdeasJournal,account:loadAccount,scanner:loadScanner,stock:()=>{},overview:loadOverview,options:loadOptions,myportfolio:()=>{},portfolio:loadPortfolio,watchlist:loadWatchlist,sell:loadSell,bottom:loadBottomOnNav,dividends:loadDividends,dips:loadDips,sectors:loadSectors,calendar:loadCalendar};
-const NAV_GROUP={overview:"overview",options:"analysis",ideas:"analysis",ai:"analysis",account:"account",scanner:"analysis",bottom:"analysis",sell:"analysis",dividends:"analysis",dips:"analysis",stock:"analysis",portfolio:"portfolio",myportfolio:"portfolio",watchlist:"portfolio",sectors:"overview",calendar:"overview","cal-earnings":"overview","cal-economic":"overview","cal-dividends":"overview"};
+const NAV_GROUP={overview:"overview",options:"analysis",ideas:"analysis",ai:"ai",account:"account",scanner:"analysis",bottom:"analysis",sell:"analysis",dividends:"analysis",dips:"analysis",stock:"analysis",portfolio:"portfolio",myportfolio:"portfolio",watchlist:"portfolio",sectors:"overview",calendar:"overview","cal-earnings":"overview","cal-economic":"overview","cal-dividends":"overview"};
 function toggleMenu(open){
   // ☰ menu on narrow screens: the links show only while the nav has .menu-open
   document.querySelector('.topnav').classList.toggle('menu-open',open);
@@ -3996,11 +4000,11 @@ function _ideaCell(o){
 function _ideaOrd(o){const i=o.idea;return!i?null:i.verdict==='buy'?0:1;}
 
 /* ═══ DNEVNIK PREDLOGOV (/api/ideas/journal) ═══════════════════════════════ */
-const SRC_TXT={growth:'Growth Radar',sell:'Sell Radar',event:'earnings',squeeze:'squeeze',user:'manual',ai:'AI Analysis'};
+const SRC_TXT={growth:'Growth Radar',sell:'Sell Radar',event:'earnings',squeeze:'squeeze',user:'manual',ai:'AI Report'};
 function _journalLegs(legs){
   if(!legs||!legs.length)return'—';
   const l=legs[0];
-  // a spread has a sold leg (AI Analysis): "bull call 180/230"
+  // a spread has a sold leg (AI Report): "bull call 180/230"
   if(legs.length===2&&legs.some(x=>x.side==='sell'))return`${l.right==='C'?'bull call':'bear put'} ${_strike(legs[0].strike)}/${_strike(legs[1].strike)} · ${fmtDateSl(l.expiry)}`;
   return(legs.length===2?'straddle':l.right==='C'?'call':'put')+` ${_strike(l.strike)} · ${fmtDateSl(l.expiry)}`;
 }
