@@ -80,7 +80,7 @@ TRAP_MIN_YIELD   = 6.0
 CHART_YEARS      = 25
 MAX_FAILED_SHARE = 0.10     # a scan with more failed Yahoo calls is not saved
 SCAN_WEEKDAY     = 5        # Saturday, New York time
-SCAN_MIN_AGE_D   = 5        # on Saturday, rescan when the results are at least this old
+SCAN_MIN_AGE_D   = 2        # on Saturday, rescan unless a scan ran this recently (Scan Now on Friday)
 SCAN_MAX_AGE_D   = 8        # rescan on any day past this (a missed Saturday)
 ET               = ZoneInfo("America/New_York")
 
@@ -743,12 +743,17 @@ def age_days() -> float | None:
     return (datetime.now(timezone.utc) - datetime.fromisoformat(built)).total_seconds() / 86400
 
 
+def due(age: float | None, weekday: int) -> bool:
+    """Saturday (New York time) unless a scan ran in the last SCAN_MIN_AGE_D days;
+    any day once the results are SCAN_MAX_AGE_D old (a missed Saturday) or
+    missing. A scan on another day (the first one, Scan Now) doesn't move the
+    rhythm off Saturday."""
+    return age is None or (weekday == SCAN_WEEKDAY and age >= SCAN_MIN_AGE_D) or age >= SCAN_MAX_AGE_D
+
+
 def scan_if_due() -> None:
-    """Called after the daily job: on Saturday (New York time) when the results
-    are SCAN_MIN_AGE_D days old, on any day past SCAN_MAX_AGE_D or with none."""
-    age = age_days()
-    saturday = datetime.now(ET).weekday() == SCAN_WEEKDAY
-    if age is None or (saturday and age >= SCAN_MIN_AGE_D) or age >= SCAN_MAX_AGE_D:
+    """Called after the daily job."""
+    if due(age_days(), datetime.now(ET).weekday()):
         scan()
 
 
