@@ -197,55 +197,6 @@ def _yf_scanner_fundamentals(tickers, min_mcap, min_rev_growth, progress_cb):
     return candidates
 
 
-def get_dividend_fundamentals(tickers, min_yield, max_yield, min_mcap, progress_cb=None):
-    """Phase 1 za Dividend Capture: filtrira univerzum po dividend yield
-    razponu + mcap floor. Isti zanesljivostni vzorec kot _yf_scanner_fundamentals
-    (per-call timeout prek _yf_call, brez batch/yahooquery odvisnosti).
-    Izloči prednostne delnice/obveznice (ticker vsebuje '-') in ne-EQUITY
-    instrumente (zaprti skladi ipd. imajo drugačen quoteType).
-    """
-    def _sf(v):
-        try:
-            return float(v) if v is not None else None
-        except Exception:
-            return None
-
-    candidates = []
-    total = len(tickers)
-    for i, tk in enumerate(tickers):
-        if progress_cb and i % 10 == 0:
-            progress_cb(i, total)
-        if "-" in tk:
-            continue
-        try:
-            info = _yf_call(lambda tk=tk: yf.Ticker(tk.upper()).info, default=None)
-            if info is None or info.get("quoteType") != "EQUITY":
-                continue
-            yld = _sf(info.get("dividendYield"))
-            if yld is None or not (min_yield <= yld <= max_yield):
-                continue
-            mc = info.get("marketCap")
-            if mc is None:
-                mc = _yf_call(lambda tk=tk: yf.Ticker(tk.upper()).fast_info.market_cap, timeout=8, default=None)
-            if mc is None or mc < min_mcap:
-                continue
-            candidates.append({
-                "ticker":       tk,
-                "mcap":         mc,
-                "div_yield":    yld,
-                "div_rate":     _sf(info.get("dividendRate")) or 0.0,
-                "eps_growth":   _sf(info.get("earningsQuarterlyGrowth")) or _sf(info.get("earningsGrowth")),
-                "short_name":   info.get("shortName") or info.get("longName") or tk,
-                "sector":       info.get("sector") or "N/A",
-            })
-        except Exception as e:
-            print(f"[DP] div {tk}: {e}")
-        time.sleep(0.15)
-    if progress_cb:
-        progress_cb(total, total)
-    return candidates
-
-
 def get_dip_trend_fundamentals(tickers, min_mcap, progress_cb=None):
     """Phase 1 za Dip Capture (short-term buy-the-dip scanner): cheap mcap-only
     liquidity filter. Trend/momentum classification (above 200d MA, or a
@@ -416,6 +367,19 @@ def get_cashflow_ttm(ticker: str) -> dict:
         if out:
             return out
     return {}
+
+
+def get_annual_statements(ticker: str) -> dict:
+    """{"cashflow": DataFrame | None, "income": DataFrame | None}: Yahoo's yearly
+    statements (the last 4–5 fiscal years, one column per fiscal year end), rows
+    under yfinance's raw names ("FreeCashFlow", "CashDividendsPaid", "EBIT",
+    "InterestExpense"…). Two calls. Stays on Yahoo with USE_FMP=true: fmp.py has
+    no statements yet."""
+    t = yf.Ticker(ticker.upper())
+    return {
+        "cashflow": _yf_call(lambda: t.get_cashflow(freq="yearly"), timeout=15, default=None),
+        "income":   _yf_call(lambda: t.get_income_stmt(freq="yearly"), timeout=15, default=None),
+    }
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -798,7 +762,7 @@ def saved_universe_quotes(min_mcap: float) -> dict[str, dict]:
     return {t: q if isinstance(q, dict) else {"marketCap": q} for t, q in saved.items()}
 
 
-def get_universe_quotes(min_mcap: float) -> dict[str, dict]:
+def get_universe_quotes(min_mcap: float, min_dividend_yield: float | None = None) -> dict[str, dict]:
     """US-listed stocks (ADRs included) with a market cap of at least min_mcap,
     as {ticker: {"marketCap", "earningsTimestamp", "isEarningsDateEstimate"}}
     sorted by ticker, from Yahoo's screener plus the few stocks it doesn't know
@@ -806,16 +770,23 @@ def get_universe_quotes(min_mcap: float) -> dict[str, dict]:
     None. Preferred shares are left out: the screener matches them on their
     company's market cap; most carry no market cap of their own, and the few that
     do (WFC-PC, ALL-PH, KEY-PK in Nov 2026) are dropped by their "-P…" symbol.
+    min_dividend_yield (in %, the Dividend Radar) also asks for a forward
+    dividend yield of at least that; such a list is saved under its own key.
 
     When the screener fails, or returns less than half of the last good list for
     this floor, the saved list is returned instead (and logged). Its market caps
     may be out of date, which is harmless: every scanner checks the market cap
     again in its Phase 1. {} only when neither source has anything."""
     from yfinance import EquityQuery as Q
-    query = Q("and", [Q("is-in", ["exchange", *_SCREENER_EXCHANGES]),
-                      Q("gte", ["intradaymarketcap", min_mcap / _SCREENER_FLOOR_DIVISOR])])
+    filters = [Q("is-in", ["exchange", *_SCREENER_EXCHANGES]),
+               Q("gte", ["intradaymarketcap", min_mcap / _SCREENER_FLOOR_DIVISOR])]
     key   = str(int(min_mcap))
     label = f"${min_mcap / 1e9:g}B"
+    if min_dividend_yield is not None:
+        filters.append(Q("gte", ["forward_dividend_yield", min_dividend_yield]))
+        key   += f"_dy{min_dividend_yield:g}"
+        label += f", yield >= {min_dividend_yield:g} %"
+    query = Q("and", filters)
     saved = _load_saved_universes().get(key, {})
     saved_quotes = {t: q if isinstance(q, dict) else {"marketCap": q}   # lists saved before
                     for t, q in saved.get("tickers", {}).items()}       # earnings dates were kept
@@ -848,7 +819,8 @@ def get_universe_quotes(min_mcap: float) -> dict[str, dict]:
             if tk not in fresh:
                 info = _yf_call(lambda tk=tk: yf.Ticker(tk).info, default=None) or {}
                 mc = info.get("marketCap")
-                if mc and mc >= min_mcap:
+                if mc and mc >= min_mcap and (min_dividend_yield is None
+                                              or (info.get("dividendYield") or 0) >= min_dividend_yield):
                     fresh[tk] = _keep(info)
         fresh = dict(sorted(fresh.items()))
         print(f"[DP] Ticker universe >= {label}: {len(fresh)} stocks from Yahoo's screener")

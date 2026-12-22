@@ -77,6 +77,8 @@ ogm_cache.json
 sell_cache.json
 bottom_cache.json
 dividend_cache.json
+dividend_radar.json
+dividend_radar.json.tmp
 dip_cache.json
 mcap_cache.json
 sec_cik_cache.json

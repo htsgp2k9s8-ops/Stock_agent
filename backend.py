@@ -49,6 +49,7 @@ import indices
 import auth
 import options_ideas as ideas
 import analyses
+import dividends
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -100,21 +101,9 @@ _sector_pe_cache: dict = {}   # sector ETF trailingPE, cached per process (refre
 CACHE_FILE        = "ogm_cache.json"
 SELL_CACHE_FILE   = "sell_cache.json"
 BOTTOM_CACHE_FILE = "bottom_cache.json"
-DIV_CACHE_FILE    = "dividend_cache.json"
-
-# Dividend Capture — universe filter. Yield range matches the strategy's own
-# risk band (below 2% isn't worth the trade; above 10% is usually a yield trap
-# or bad data, not a real capture candidate). Mcap floor is only a liquidity/
-# data-quality screen (unfiltered screener results include garbage — OTC ADRs
-# reporting 80,000%+ "yield" — not a growth-scanner-style quality bar).
-MIN_DIV_YIELD = 2.0
-MAX_DIV_YIELD = 10.0
-MIN_DIV_MCAP  = 500_000_000
-
 DIP_CACHE_FILE    = "dip_cache.json"
-# Dip Capture (short-term buy-the-dip, margin-trade sizing) — a meaningfully
-# higher mcap floor than Dividend Capture, since margin trading demands liquid
-# names, not just "any dividend payer".
+# Dip Capture (short-term buy-the-dip, margin-trade sizing) — a high mcap
+# floor, since margin trading demands liquid names.
 MIN_DIP_MCAP      = 5_000_000_000
 # Two drop tiers, evaluated separately (a candidate matches whichever tier its
 # CURRENT pullback actually falls in — historical reliability is then compared
@@ -385,9 +374,11 @@ def _auto_scan_and_record():
     """The daily job, one step after the other on the same thread so they never
     hit Yahoo at the same time: the growth scan, the volatility recording
     (volatility.py), the options trade ideas and their journal (options_ideas.py),
-    and about weekly the indices' median P/E (indices.py). The later steps are
-    skipped when Yahoo stopped an earlier one: more calls would only dig the
-    block deeper."""
+    about weekly the indices' median P/E (indices.py) and on Saturday the
+    Dividend Radar (dividends.py). The later steps are skipped when Yahoo
+    stopped an earlier one: more calls would only dig the block deeper."""
+    while dividends.running():        # the admin's Scan Now: one Yahoo job at a time
+        time.sleep(30)
     _run_scan(None)
     if (_cache.get("scan_error") or "").startswith("Scan stopped"):
         print("[VOL] Skipped: Yahoo stopped the growth scan")
@@ -403,6 +394,7 @@ def _auto_scan_and_record():
         print("[INDEX] Skipped: Yahoo stopped the trade ideas")
         return
     indices.build_pe_if_stale()
+    dividends.scan_if_due()
 
 
 def _signal_maps() -> tuple[dict | None, dict | None]:
@@ -482,10 +474,9 @@ def _load_cache():
     else:
         print(f"[STARTUP] Cache fresh ({_cache_age_h:.1f}h old) — skipping startup scan")
 
-    # Load sell/bottom/dividend/dip cache from previous session
+    # Load sell/bottom/dip cache from previous session (the Dividend Radar reads its own file)
     _load_sell_cache()
     _load_bottom_cache()
-    _load_div_cache()
     _load_dip_cache()
 
     # Load SEC CIK map (ticker → CIK, needed for /api/stock/{t}/financials)
@@ -3351,198 +3342,44 @@ def _run_sell(tickers: list[str], min_score: float = 0):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# DIVIDEND CAPTURE  (/api/dividends/*)
-# Universe: EQUITY-type tickers on NMS/NYQ with forward dividend yield in
-# [MIN_DIV_YIELD, MAX_DIV_YIELD]%, sorted by upcoming ex-dividend date.
-# Recovery_Score (first-pass — flagged for iteration) estimates how likely/fast
-# the stock closes back at or above its pre-ex-div price, i.e. how safely it
-# can be flipped shortly after capturing the dividend rather than eating a loss
-# roughly equal to the payout.
+# DIVIDEND RADAR  (/api/dividends/radar*, dividends.py)
+# Long-term dividend stocks ranked by the Dividend Score. It replaced the
+# short-term Dividend Capture scanner (the user, 2026-12-22). Scanned on
+# Saturday after the daily job (_auto_scan_and_record) and by the admin's Scan
+# Now; like every write route, the POST is admin-only.
 # ═══════════════════════════════════════════════════════════════════════════════
 
-_div_cache: dict = {"results": [], "updated_at": None, "scanning": False, "done": 0, "total": 0, "error": None}
+def _yahoo_busy() -> str | None:
+    """Why a long Yahoo job can't start now (another one runs), or None."""
+    if (_cache.get("scanning") or vol._state.get("running") or ideas._state.get("running")
+            or indices._state.get("building")):
+        return ("Dnevni sken ali beleženje volatilnosti trenutno teče. Dividend Radar zaženi, "
+                "ko se konča, da Yahoo ne dobi dvojnih klicev.")
+    if dividends.running():
+        return "Dividend Radar se že skenira."
+    return None
 
 
-def _load_div_cache():
-    if os.path.exists(DIV_CACHE_FILE):
-        try:
-            with open(DIV_CACHE_FILE, encoding="utf-8") as f:
-                saved = json.load(f)
-            _div_cache.update(saved)
-            _div_cache["scanning"] = False
-            print(f"[DIV] Cache loaded — {len(_div_cache.get('results', []))} results")
-        except Exception as e:
-            print(f"[DIV] Cache load failed: {e}")
+@app.get("/api/dividends/radar")
+def dividend_radar():
+    return dividends.results()
 
 
-def _save_div_cache():
-    try:
-        with open(DIV_CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump({k: v for k, v in _div_cache.items() if k != "scanning"}, f)
-    except Exception as e:
-        print(f"[DIV] Cache save failed: {e}")
+@app.get("/api/dividends/radar/{ticker}")
+def dividend_radar_detail(ticker: str):
+    d = dividends.detail(ticker)
+    if d is None:
+        raise HTTPException(404, f"{ticker.upper()} is not in the Dividend Radar")
+    return d
 
 
-def _fetch_dividend_universe(progress_cb=None) -> list[dict]:
-    """Phase 1: US stocks ≥ MIN_DIV_MCAP from Yahoo's screener (the same source
-    as the other scanners, each with its own floor), then the same hardened
-    per-ticker .info fetch as the growth scanner. Filters to yield in
-    [MIN_DIV_YIELD, MAX_DIV_YIELD]% and mcap >= MIN_DIV_MCAP.
-    """
-    tickers = list(dp.get_ticker_universe(MIN_DIV_MCAP))
-    return dp.get_dividend_fundamentals(
-        tickers, min_yield=MIN_DIV_YIELD, max_yield=MAX_DIV_YIELD,
-        min_mcap=MIN_DIV_MCAP, progress_cb=progress_cb,
-    )
-
-
-def _recovery_stats(close: pd.Series, divs: pd.Series, n_events: int = 8):
-    """Historical ex-dividend recovery: for the last n_events ex-div dates, how
-    many trading days did the price take to close back at/above its pre-ex-div
-    level? Returns (avg_days, pct_within_5d, last_div_amount) or None if there's
-    no usable dividend history.
-    """
-    if divs is None or divs.empty:
-        return None
-    if close.index.tz is not None:
-        close = close.tz_localize(None)
-    if divs.index.tz is not None:
-        divs = divs.tz_localize(None)
-
-    ex_dates  = divs.index[-n_events:]
-    recovered = []
-    for ex_date in ex_dates:
-        prior = close[close.index < ex_date]
-        after = close[close.index >= ex_date]
-        if prior.empty or len(after) < 2:
-            continue
-        pre_price = prior.iloc[-1]
-        for i, p in enumerate(after.values):
-            if p >= pre_price:
-                recovered.append(i)
-                break
-    if not recovered:
-        return None
-    avg_days     = sum(recovered) / len(recovered)
-    pct_within_5 = sum(1 for d in recovered if d <= 5) / len(recovered) * 100
-    return round(avg_days, 1), round(pct_within_5, 0), float(divs.iloc[-1])
-
-
-def _dividend_recovery_score(pct_within_5: float, rsi_now: float, dist_ma: float, yld: float) -> float:
-    """First-pass Recovery Score (0-100) — placeholder weights, flagged for
-    iteration once the pipeline is validated end-to-end on real output. Blend:
-      50% historical recovery reliability (% of last events recovered <=5d)
-      25% RSI (oversold = more bounce room)
-      15% momentum (price vs its 50d MA — an uptrend absorbs the drop faster)
-      10% yield magnitude (lower yield in-range = smaller drop to overcome)
-    """
-    recovery_pts = pct_within_5 * 0.50
-    rsi_pts      = float(np.interp(rsi_now, [20, 35, 50, 65, 80], [25, 22, 15, 8, 3]))
-    mom_pts      = float(np.interp(dist_ma, [-15, -5, 0, 5, 15], [15, 14, 11, 7, 3]))
-    yield_pts    = float(np.interp(yld, [MIN_DIV_YIELD, 5, MAX_DIV_YIELD], [10, 6, 2]))
-    return round(float(np.clip(recovery_pts + rsi_pts + mom_pts + yield_pts, 0, 100)), 1)
-
-
-def _run_dividend_scan():
-    _div_cache["scanning"] = True
-    _div_cache["error"]    = None
-    try:
-        _run_dividend_scan_inner()
-    except Exception as e:
-        print(f"[DIV] FATAL: {e}")
-        _div_cache["error"] = f"Scan failed: {e}"
-    finally:
-        _div_cache["scanning"] = False
-        _save_div_cache()
-
-
-def _run_dividend_scan_inner():
-    print("[DIV] Phase 1 — dividend yield fundamentals for stocks from Yahoo's screener…")
-
-    def _ph1_progress(done, total):
-        _div_cache["done"]  = done
-        _div_cache["total"] = total
-
-    candidates = _fetch_dividend_universe(progress_cb=_ph1_progress)
-    print(f"[DIV] Phase 1 → {len(candidates)} candidates, yield {MIN_DIV_YIELD}-{MAX_DIV_YIELD}%, mcap>{MIN_DIV_MCAP/1e6:.0f}M; starting Phase 2…")
-
-    _div_cache["total"] = len(candidates)
-    _div_cache["done"]  = 0
-    today_str = datetime.utcnow().date().isoformat()
-    results: list[dict] = []
-
-    for i, cand in enumerate(candidates, 1):
-        ticker = cand["ticker"]
-        _div_cache["done"] = i
-        if i % 20 == 0:
-            print(f"  [{i}/{len(candidates)}] found={len(results)}")
-        try:
-            tk  = yf.Ticker(ticker)
-            cal = dp._yf_call(lambda t=tk: t.calendar, timeout=10, default=None) or {}
-            ex_date_str  = _fmt_ts(cal.get("Ex-Dividend Date"))
-            pay_date_str = _fmt_ts(cal.get("Dividend Date"))
-            if not ex_date_str or ex_date_str <= today_str:
-                continue  # stale (calendar not yet updated with the next date) or missing
-
-            data = dp._yf_call(lambda t=tk: t.history(period="3y", interval="1d", auto_adjust=False),
-                                timeout=20, default=None)
-            if data is None or data.empty or len(data) < 60:
-                continue
-            close = data["Close"].dropna()
-
-            divs = dp._yf_call(lambda t=tk: t.dividends, timeout=10, default=None)
-            rec  = _recovery_stats(close, divs)
-            if rec is None:
-                continue
-            avg_days, pct_within_5, last_amount = rec
-
-            rsi_now = float(_rsi_series(close).iloc[-1])
-            ma50    = close.rolling(50).mean()
-            dist_ma = float((close.iloc[-1] - ma50.iloc[-1]) / ma50.iloc[-1] * 100) if not pd.isna(ma50.iloc[-1]) else 0.0
-
-            eps_growth = cand["eps_growth"]
-            score = _dividend_recovery_score(pct_within_5, rsi_now, dist_ma, cand["div_yield"])
-
-            results.append({
-                "ticker":            ticker,
-                "ime":               cand["short_name"],
-                "sektor":            cand["sector"],
-                "cena":              round(float(close.iloc[-1]), 2),
-                "div_yield":         round(cand["div_yield"], 2),
-                "div_amount":        round(last_amount, 3),
-                "ex_date":           ex_date_str,
-                "pay_date":          pay_date_str,
-                "eps_growth":        round(eps_growth * 100, 1) if eps_growth is not None else None,
-                "avg_recovery_days": avg_days,
-                "pct_recovered_5d":  pct_within_5,
-                "rsi":               round(rsi_now, 1),
-                "dist_ma50":         round(dist_ma, 1),
-                "recovery_score":    score,
-                "mcap":              _fmt_mcap(cand["mcap"]),
-            })
-        except Exception as e:
-            print(f"[DIV] {ticker} skipped: {type(e).__name__}: {e}")
-            continue
-
-    results.sort(key=lambda x: x["ex_date"])
-    _div_cache.update({
-        "results":    results,
-        "updated_at": datetime.utcnow().isoformat() + "Z",
-    })
-    print(f"[DIV] Done — {len(results)} candidates.")
-
-
-@app.get("/api/dividends/results")
-def get_dividend_results():
-    return _div_cache
-
-
-@app.post("/api/dividends/scan")
-def scan_dividends(background_tasks: BackgroundTasks):
-    if _div_cache["scanning"]:
-        return {"message": "Dividend scan already running"}
-    background_tasks.add_task(_run_dividend_scan)
-    return {"message": "Dividend capture scan started"}
+@app.post("/api/dividends/radar/scan")
+def dividend_radar_scan():
+    busy = _yahoo_busy()
+    if busy:
+        return {"started": False, "message": busy}
+    threading.Thread(target=dividends.scan, daemon=True, name="dividend-radar").start()
+    return {"started": True, "message": "Dividend Radar scan started"}
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -3557,8 +3394,8 @@ def scan_dividends(background_tasks: BackgroundTasks):
 # other scanners): Phase 1 = cheap .info uptrend gate; Phase 2 = fetch real
 # daily bars, confirm a fresh dip is actually happening right now; Phase 3 =
 # only for confirmed dips, compute the stock's own historical reliability at
-# this exact setup (mirrors the ex-dividend recovery approach validated for
-# Dividend Capture) plus RSI/support/volume/relative-to-sector context.
+# this exact setup (mirrors the ex-dividend recovery approach of the former
+# Dividend Capture scanner) plus RSI/support/volume/relative-to-sector context.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 _dip_cache: dict = {"results": [], "updated_at": None, "scanning": False, "done": 0, "total": 0, "error": None}
@@ -3707,8 +3544,8 @@ def _sector_recent_drop(sector: str):
 
 def _dip_score(hit_rate, avg_days, rsi_now, dist_ma50, vol_ratio, idiosyncratic, trend_pts) -> float:
     """Dip Score (0-100) — first-pass weights, flagged for iteration once
-    real output is reviewed (same approach as Dividend Capture's Recovery
-    Score). Blend:
+    real output is reviewed (same approach as the former Dividend Capture's
+    Recovery Score). Blend:
       35% historical reliability (% of this stock's past similar-tier dips
           that closed >=5% above entry within 40 trading days)
       18% trend strength — see _trend_strength_score (weighted MA200/MA50,
