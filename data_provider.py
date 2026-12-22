@@ -860,3 +860,155 @@ def _save_universe(key: str, tickers: dict[str, dict]) -> None:
             os.replace(tmp, UNIVERSE_FILE)
         except OSError as e:
             print(f"[DP] Could not save {UNIVERSE_FILE}: {e}")
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# EUROPE (Dividend Radar)
+# ═══════════════════════════════════════════════════════════════════════════════
+# Home listings on the main exchanges of Western Europe and the Nordics, quoted
+# in the exchange's own currency. Yahoo's screener also returns the foreign
+# stocks these exchanges trade (JPMorgan on Xetra and in Vienna, Toyota in
+# London in yen). They are told apart by turnover: a foreign secondary listing
+# trades a tiny share of its company a day (JPM on Xetra: 0.00005 % of its
+# value on 2026-12-22), a home listing at least _EU_MIN_TURNOVER. A company
+# listed on several of these exchanges (Shell in London and Amsterdam) keeps
+# its most traded listing.
+EU_EXCHANGES = {    # Yahoo's exchange code: the currencies its home listings trade in
+    "LSE": ("GBp", "GBP"), "GER": ("EUR",), "PAR": ("EUR",), "AMS": ("EUR",), "BRU": ("EUR",),
+    "LIS": ("EUR",), "ISE": ("EUR",), "MIL": ("EUR",), "MCE": ("EUR",), "VIE": ("EUR",),
+    "HEL": ("EUR",), "EBS": ("CHF",), "STO": ("SEK",), "CPH": ("DKK",), "OSL": ("NOK",),
+}
+EU_CURRENCIES = sorted({c for cs in EU_EXCHANGES.values() for c in cs})
+# Currencies European companies report in; a listing reporting in yen or
+# Canadian dollars is a foreign company's
+_EU_REPORTING    = {"EUR", "GBP", "CHF", "SEK", "DKK", "NOK", "USD"}
+# Average daily turnover / market cap. 3e-5 keeps closely held home listings
+# (Christian Dior, Hapag-Lloyd: under 1e-4 in Dec 2026)
+_EU_MIN_TURNOVER = 3e-5
+_EU_FIELDS       = ("marketCap", "currency", "financialCurrency", "exchange", "shortName", "longName",
+                    "earningsTimestamp", "isEarningsDateEstimate")
+_COMPANY_WORDS   = re.compile(
+    r"\b(plc|ag|sa|nv|se|asa|ab|as|oyj|abp|spa|sgps|kgaa|aktiengesellschaft|holding|holdings|group|"
+    r"groep|the|ltd|limited|inc|corp|corporation|co|company|publ|ser|series|class|reg|registered|"
+    r"bearer|vz|pref|ord|adr|ads|sponsored)\b")
+
+
+def company_key(name: str | None) -> str:
+    """A company's name without legal forms, share classes or punctuation, to
+    match its listings: "Shell plc" on both exchanges, "Atlas Copco AB ser. A"
+    and "… ser. B", "Unilever PLC" for the ADR and the London listing."""
+    import unicodedata
+    n = unicodedata.normalize("NFKD", (name or "").lower()).encode("ascii", "ignore").decode()
+    n = re.sub(r"[^a-z0-9 ]", " ", n.replace("&", " and "))
+    n = re.sub(r"\b(p l c|s a|n v|s p a|a s)\b", " ", n)
+    n = _COMPANY_WORDS.sub(" ", n)
+    n = re.sub(r"\b[a-z]\b", " ", n)
+    return " ".join(n.split())
+
+
+def major_currency(currency: str) -> str:
+    """London quotes prices in pence (GBp) but market caps and statements in pounds."""
+    return "GBP" if currency == "GBp" else currency
+
+
+def fx_to_usd(currencies) -> dict[str, float]:
+    """US dollars per unit of each currency today; "GBp" (pence) is a hundredth
+    of "GBP". A currency Yahoo has no rate for is left out."""
+    out = {"USD": 1.0}
+    for c in sorted({major_currency(c) for c in currencies if c} - {"USD"}):
+        h = _yf_call(lambda c=c: yf.Ticker(f"{c}USD=X").history(period="10d"), timeout=15, default=None)
+        if h is not None and not h.empty and len(h["Close"].dropna()):
+            out[c] = float(h["Close"].dropna().iloc[-1])
+    if "GBP" in out:
+        out["GBp"] = out["GBP"] / 100
+    return out
+
+
+def fx_history(src: str, dst: str) -> pd.Series | None:
+    """Weekly units of dst per unit of src ("GBp": per penny), from Yahoo's FX
+    quotes (most pairs start in 2003). Single weeks more than 20 % off their
+    neighbours (Yahoo has a few) are dropped. None when Yahoo has no such pair."""
+    scale = 0.01 if src == "GBp" else 1.0
+    src = major_currency(src)
+    if src == dst:
+        return None
+    h = get_history_weekly(f"{src}{dst}=X", start="1990-01-01")
+    if h is None or h.empty or "Close" not in h:
+        return None
+    s = h["Close"].dropna()
+    s = s[s > 0]
+    if len(s) < 10:
+        return None
+    med = s.rolling(9, center=True, min_periods=3).median()
+    s = s[(s / med - 1).abs() < 0.2]
+    return s * scale
+
+
+def get_europe_quotes(min_mcap: float, min_dividend_yield: float) -> dict[str, dict]:
+    """Home listings on EU_EXCHANGES with a market cap of at least min_mcap US
+    dollars and a forward dividend yield of at least min_dividend_yield %, as
+    {ticker: _EU_FIELDS} sorted by ticker; marketCap is in US dollars, the other
+    fields as Yahoo gives them. Falls back to the saved list like
+    get_universe_quotes."""
+    from yfinance import EquityQuery as Q
+    query = Q("and", [Q("is-in", ["exchange", *EU_EXCHANGES]),
+                      Q("gte", ["intradaymarketcap", min_mcap / _SCREENER_FLOOR_DIVISOR]),
+                      Q("gte", ["forward_dividend_yield", min_dividend_yield])])
+    key   = f"eu_{int(min_mcap)}_dy{min_dividend_yield:g}"
+    label = f"Europe, ${min_mcap / 1e9:g}B, yield >= {min_dividend_yield:g} %"
+    saved = _load_saved_universes().get(key, {})
+    saved_quotes = saved.get("tickers", {})
+
+    quotes: list[dict] = []
+    offset, failed = 0, False
+    for _ in range(_SCREENER_MAX_PAGES):
+        page = _yf_call(lambda o=offset: yf.screen(query, offset=o, size=_SCREENER_PAGE,
+                                                    sortField="ticker", sortAsc=True),
+                        timeout=20, default=None)
+        if page is None:
+            failed = True
+            break
+        got = page.get("quotes") or []
+        quotes += got
+        offset += len(got)
+        if not got or offset >= (page.get("total") or 0):
+            break
+
+    fresh: dict[str, dict] = {}
+    if not failed and quotes:
+        fx = fx_to_usd({q.get("currency") for q in quotes})
+        best: dict[str, tuple] = {}
+        for q in quotes:
+            sym, cur = q.get("symbol") or "", q.get("currency")
+            # London's and Milan's order books for foreign shares: 0R2V.L, 1AAPL.MI
+            if not sym or sym[0].isdigit() or cur not in EU_EXCHANGES.get(q.get("exchange"), ()):
+                continue
+            if q.get("financialCurrency") not in _EU_REPORTING or major_currency(cur) not in fx:
+                continue
+            mc = (q.get("marketCap") or 0) * fx[major_currency(cur)]
+            if mc < min_mcap:
+                continue
+            turnover = (q.get("averageDailyVolume3Month") or 0) * (q.get("regularMarketPrice") or 0) * fx[cur]
+            if turnover < _EU_MIN_TURNOVER * mc:
+                continue
+            k = company_key(q.get("longName") or q.get("shortName")) or sym
+            if k in best and best[k][0] >= turnover:
+                continue
+            out = {f: q.get(f) for f in _EU_FIELDS}
+            out["marketCap"] = int(mc)
+            best[k] = (turnover, sym, out)
+        fresh = dict(sorted((sym, out) for _, sym, out in best.values()))
+
+    if fresh and len(fresh) >= len(saved_quotes) / 2:
+        print(f"[DP] Ticker universe {label}: {len(fresh)} home listings from Yahoo's screener "
+              f"({len(quotes)} quotes)")
+        _save_universe(key, fresh)
+        return fresh
+    why = (f"the request at offset {offset} failed" if failed
+           else f"it left {len(fresh)} stocks, under half of the saved {len(saved_quotes)}")
+    if saved_quotes:
+        print(f"[DP] Yahoo's screener unusable ({why}); using the list saved "
+              f"{saved.get('built_at', '?')} ({len(saved_quotes)} stocks, {label})")
+    else:
+        print(f"[DP] Yahoo's screener unusable ({why}) and no saved list ({label})")
+    return saved_quotes

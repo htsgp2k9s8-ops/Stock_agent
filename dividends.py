@@ -1,14 +1,19 @@
 """
-dividends.py — Dividend Radar: US-listed stocks for long-term dividend income,
-ranked by a Dividend Score (0–100). It replaced the short-term Dividend Capture
-scanner (the user, 2026-12-22).
+dividends.py — Dividend Radar: US and European stocks for long-term dividend
+income, ranked by a Dividend Score (0–100). It replaced the short-term Dividend
+Capture scanner (the user, 2026-12-22); Europe was added the same day ("evropske
+imajo močnejše dividende").
 
-Universe: Yahoo's screener, market cap ≥ MIN_MCAP and forward dividend yield
-≥ MIN_YIELD %. Four Yahoo calls per stock (quote, weekly prices with dividends
-since 1960, annual cash-flow and income statements): ~900 stocks take about
-50 minutes at the scans' pace (dp.patient_yahoo). It runs weekly on Saturday on
-the scheduler's thread (scan_if_due) and when the admin presses Scan Now; the
-results are kept in CACHE_FILE.
+Universe: Yahoo's screener, market cap ≥ MIN_MCAP (US dollars) and forward
+dividend yield ≥ MIN_YIELD %: US-listed stocks (dp.get_universe_quotes) and
+home listings on the main exchanges of Western Europe and the Nordics
+(dp.get_europe_quotes). A European company's US ADR is dropped when its home
+listing was scored (the row carries the ADR's ticker). Four Yahoo calls per
+stock (quote, weekly prices with dividends since 1960, annual cash-flow and
+income statements): ~1,400 stocks take about 75 minutes at the scans' pace
+(dp.patient_yahoo). It runs weekly on Saturday on the scheduler's thread
+(scan_if_due) and when the admin presses Scan Now; the results are kept in
+CACHE_FILE.
 
 Dividend history (split-adjusted, as Yahoo reports it):
   - Special dividends are left out. In a monthly or quarterly rhythm, that is a
@@ -29,6 +34,17 @@ Dividend history (split-adjusted, as Yahoo reports it):
   - Companies reporting in another currency (most ADRs) pay a dollar amount
     that moves with the exchange rate, which can look like a raise or a cut;
     their rows carry "fx".
+  - A European listing whose company reports in another currency (Shell and
+    AstraZeneca in London: dividends declared in dollars, paid in pence;
+    Novartis: reports in dollars, declares in francs) is measured both in the
+    listing's currency and, at each payment's exchange rate, in the reporting
+    currency. The one with fewer cuts is kept, with as many the smoother one
+    (roughness): in the currency it is declared in, a dividend moves in steps,
+    in the other one with the exchange rate too. Converted amounts wobble a
+    percent or two (rate on the ex-date, not the fixing date), so there a
+    raise must reach RAISE_TOL_FX.
+  - A year in which the payment rhythm changed (semi-annual to quarterly) is
+    skipped when the year after it is compared.
 
 Score: each figure is mapped to 0–1 and averaged within its part; a part with
 no figure is left out and the weights re-normalised.
@@ -72,6 +88,7 @@ SPECIAL_RATIO    = 1.5
 STUB_RATIO       = 0.4
 CUT_RATIO        = 0.90
 RAISE_TOL        = 1.001    # rounding in split-adjusted amounts is not a raise
+RAISE_TOL_FX     = 1.02     # in a currency-converted history
 RATE_WINDOW_DAYS = 456      # 15 months
 CUT_YEARS        = 20       # back to 2007: how the company came through 2008–09 and 2020
 CUT_RECENT_YEARS = 10       # a cut within this many years weighs more than an older one
@@ -85,6 +102,47 @@ SCAN_MAX_AGE_D   = 8        # rescan on any day past this (a missed Saturday)
 ET               = ZoneInfo("America/New_York")
 
 FREQ_TXT = {12: "Monthly", 4: "Quarterly", 2: "Semi-annual", 1: "Annual"}
+
+# Where Yahoo puts the company (its head office): a European listing of a
+# company from elsewhere (BHP and South32 in London, Lundin Gold in Stockholm)
+# is left out, and a US ADR is replaced by its home listing only for these.
+EU_COUNTRIES = {
+    "United Kingdom", "Ireland", "Germany", "France", "Netherlands", "Belgium", "Luxembourg",
+    "Switzerland", "Austria", "Italy", "Spain", "Portugal", "Sweden", "Denmark", "Finland",
+    "Norway", "Iceland", "Jersey", "Guernsey", "Isle of Man", "Monaco", "Liechtenstein", "Malta",
+    "Cyprus", "Greece", "Poland", "Czech Republic", "Hungary", "Slovenia", "Croatia", "Faroe Islands",
+}
+
+# Dividend tax the company's country withholds from a Slovene resident:
+# country: (code, % withheld at source, % Slovenia credits under its treaty).
+# Slovenia taxes dividends at 25 % and credits foreign tax up to the treaty
+# rate; tax withheld above it is reclaimed from that country or lost. Domestic
+# non-resident rates from PwC's Worldwide Tax Summaries (WHT quick chart,
+# reviewed 2026), treaty rates from its Slovenia page (reviewed 15 Jul 2026);
+# Finland from vero.fi (30 % for individuals). The US: 15 % with the W-8BEN
+# form every broker asks for (30 % without). Yahoo's country is the head
+# office, which for a few companies is not their tax home (Glencore: Jersey,
+# head office in Switzerland).
+TAX = {
+    "United Kingdom": ("GB", 0, 15),    "Ireland": ("IE", 25, 15),      "Germany": ("DE", 26.375, 15),
+    "France": ("FR", 12.8, 15),         "Netherlands": ("NL", 15, 15),  "Belgium": ("BE", 30, 15),
+    "Luxembourg": ("LU", 15, 15),       "Switzerland": ("CH", 35, 15),  "Austria": ("AT", 27.5, 15),
+    "Italy": ("IT", 26, 15),            "Spain": ("ES", 19, 15),        "Portugal": ("PT", 25, 15),
+    "Sweden": ("SE", 30, 15),           "Denmark": ("DK", 27, 15),      "Finland": ("FI", 30, 15),
+    "Norway": ("NO", 25, 15),           "Jersey": ("JE", 0, None),      "Guernsey": ("GG", 0, None),
+    "Isle of Man": ("IM", 0, None),     "Bermuda": ("BM", 0, None),     "United States": ("US", 15, 15),
+    "Canada": ("CA", 25, 15),           "Japan": ("JP", 15, 5),         "Mexico": ("MX", 10, None),
+    "Brazil": ("BR", 10, None),         "China": ("CN", 10, 5),         "Hong Kong": ("HK", 0, None),
+    "South Korea": ("KR", 20, 15),      "Taiwan": ("TW", 21, None),     "India": ("IN", 20, 15),
+    "Australia": ("AU", 30, None),      "Chile": ("CL", 35, None),      "Colombia": ("CO", 20, None),
+    "Peru": ("PE", 5, None),            "Argentina": ("AR", 7, None),   "Israel": ("IL", 25, 15),
+    "South Africa": ("ZA", 20, None),
+    # European countries without an exchange of their own in the scan: code only
+    "Greece": ("GR", None, None),       "Liechtenstein": ("LI", None, None), "Iceland": ("IS", None, None),
+    "Monaco": ("MC", None, None),       "Malta": ("MT", None, None),    "Cyprus": ("CY", None, None),
+    "Poland": ("PL", None, None),       "Czech Republic": ("CZ", None, None), "Hungary": ("HU", None, None),
+    "Slovenia": ("SI", None, None),     "Croatia": ("HR", None, None),  "Faroe Islands": ("FO", None, None),
+}
 
 _state: dict = {"running": False, "done": 0, "total": 0, "error": None, "started_at": None}
 _data: dict | None = None
@@ -158,7 +216,8 @@ def rate_at(reg: pd.Series, freq: pd.Series, when: pd.Timestamp) -> float:
     return float(recent.tail(n).sum())
 
 
-def dividend_history(divs: pd.Series, today: date, first_price: pd.Timestamp | None = None) -> dict:
+def dividend_history(divs: pd.Series, today: date, first_price: pd.Timestamp | None = None,
+                     raise_tol: float = RAISE_TOL) -> dict:
     """Streak, cuts, growth and the yearly rates of one stock's dividends."""
     if divs is None or divs.empty:
         return {}
@@ -173,13 +232,21 @@ def dividend_history(divs: pd.Series, today: date, first_price: pd.Timestamp | N
         base = cur
     rate = {y: rate_at(reg, freq, pd.Timestamp(y, 12, 31)) for y in range(base, cur)}
     rate[cur] = rate_at(reg, freq, now)
+    # A year in which the rhythm changed (BAT: semi-annual to quarterly in Dec
+    # 2017, Unilever in 2009–10) has a year-end rate made of both rhythms, too
+    # high or too low; the year after it is compared with the year before it.
+    rhythms: dict[int, set] = {}
+    for d, f in freq.items():
+        rhythms.setdefault(d.year, set()).add(int(f))
+    prev = {y: y - 2 if len(rhythms.get(y - 1, ())) > 1 and y - 2 >= base else y - 1
+            for y in range(base + 1, cur + 1)}
 
     def up(y):
-        return rate[y] > rate[y - 1] * RAISE_TOL
+        return rate[y] > rate[prev[y]] * raise_tol
 
     streak, y = 0, None
     if cur - 1 >= base:
-        if rate[cur] * RAISE_TOL < rate[cur - 1]:
+        if rate[cur] * raise_tol < rate[prev[cur]]:
             y = None                            # lower than last year: the streak is broken
         elif up(cur):
             y = cur
@@ -193,13 +260,13 @@ def dividend_history(divs: pd.Series, today: date, first_price: pd.Timestamp | N
                   and reg.index[0] - first_price < pd.Timedelta(days=400))
 
     cut_years = [y for y in range(max(base + 1, cur - CUT_YEARS + 1), cur + 1)
-                 if rate[y] < rate[y - 1] * CUT_RATIO]
+                 if rate[y] < rate[prev[y]] * CUT_RATIO]
     # a cut spread over New Year (MMM 2024–25), or a cut and then a suspension,
     # is one event, dated by its first year
     cut_events = [y for i, y in enumerate(cut_years) if i == 0 or cut_years[i - 1] != y - 1]
     cuts = len(cut_events)
     no_cut, y = 0, cur
-    while y - 1 >= base and rate[y] > 0 and rate[y] >= rate[y - 1] * CUT_RATIO:
+    while y - 1 >= base and rate[y] > 0 and rate[y] >= rate[prev[y]] * CUT_RATIO:
         no_cut += 1
         y -= 1
 
@@ -237,6 +304,47 @@ def dividend_history(divs: pd.Series, today: date, first_price: pd.Timestamp | N
         "specials": [[d.date().isoformat(), round(float(v), 4)]
                      for d, v in spec.items() if d.year > cur - 10],
     }
+
+
+def converted(divs: pd.Series, fx: pd.Series) -> pd.Series:
+    """Each payment at the exchange rate of its week (fx: weekly units of the
+    other currency per unit of the payment's). Payments with no rate within
+    three weeks before them (before the FX history starts) are left out."""
+    d = divs[divs > 0].dropna().sort_index()
+    fx = fx.dropna().sort_index()
+    if d.empty or fx.empty:
+        return pd.Series(dtype=float)
+    pos = fx.index.searchsorted(d.index, side="right") - 1
+    ok = pos >= 0
+    near = np.zeros(len(d), dtype=bool)
+    near[ok] = (d.index[ok] - fx.index[pos[ok]]) <= pd.Timedelta(days=21)
+    return pd.Series(d.values[near] * fx.values[pos[near]], index=d.index[near])
+
+
+def roughness(h: dict, years: int = 10) -> float:
+    """How much the yearly rate jumps around in the last `years` years: the
+    standard deviation of its yearly log changes. A dividend in the currency
+    it is declared in moves in steps; converted, it moves with the rate too."""
+    r = [v for _, v in h.get("rates", [])[-(years + 1):] if v > 0]
+    if len(r) < 3:
+        return float("inf")
+    return float(np.std(np.diff(np.log(r))))
+
+
+def history_in_declared_currency(divs: pd.Series, today: date, first_price, fx: pd.Series | None) -> tuple[dict, bool]:
+    """(dividend_history, True when it is in the reporting currency): the
+    listing's own currency, or the reporting currency (via fx) when that shows
+    fewer cuts, or as many and a smoother rate."""
+    local = dividend_history(divs, today, first_price)
+    if fx is None or not local:
+        return local, False
+    conv = converted(divs, fx)
+    if conv.empty:
+        return local, False
+    other = dividend_history(conv, today, fx.index[0], raise_tol=RAISE_TOL_FX)
+    if other and (other["cuts"], roughness(other)) < (local["cuts"], roughness(local)):
+        return other, True
+    return local, False
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -490,18 +598,29 @@ def _ts_date(v) -> str | None:
         return None
 
 
-def evaluate(ticker: str, info: dict, hist: pd.DataFrame, statements: dict, today: date) -> tuple[dict, dict]:
-    """(table row, details) for one stock from the data Yahoo returned."""
+def evaluate(ticker: str, info: dict, hist: pd.DataFrame, statements: dict, today: date,
+             region: str = "US", fx: pd.Series | None = None, usd_rate: float = 1.0) -> tuple[dict, dict]:
+    """(table row, details) for one stock from the data Yahoo returned. For a
+    European listing, fx converts its currency into the company's reporting
+    currency (None when they are the same or Yahoo has no rate) and usd_rate
+    its market cap into dollars."""
     cat = category(info)
     px = price_figures(hist) if hist is not None and not hist.empty else {}
     divs = hist["Dividends"] if hist is not None and "Dividends" in hist else pd.Series(dtype=float)
-    dh = dividend_history(divs, today, px.get("first_price"))
+    listing_ccy = info.get("currency") or "USD"
+    reporting_ccy = info.get("financialCurrency") or dp.major_currency(listing_ccy)
+    if region == "EU":
+        dh, in_reporting = history_in_declared_currency(divs, today, px.get("first_price"), fx)
+        local_rate = dividend_history(divs, today).get("rate") if in_reporting else dh.get("rate")
+    else:
+        dh, in_reporting = dividend_history(divs, today, px.get("first_price")), False
+        local_rate = dh.get("rate")
     st = statement_figures(statements.get("cashflow"), statements.get("income"))
 
     price = _f(info.get("currentPrice")) or _f(info.get("regularMarketPrice")) or px.get("price")
     yld = _f(info.get("dividendYield"))
-    if yld is None and dh.get("rate") and price:
-        yld = dh["rate"] / price * 100
+    if yld is None and local_rate and price:
+        yld = local_rate / price * 100
     avg5 = _f(info.get("fiveYearAvgDividendYield"))
     payout_eps = _f(info.get("payoutRatio"))
     payout_eps = payout_eps * 100 if payout_eps else st.get("eps_payout_fy")
@@ -533,16 +652,29 @@ def evaluate(ticker: str, info: dict, hist: pd.DataFrame, statements: dict, toda
     scores = metric_scores(m, cat)
     score, parts = total_score(scores)
     traps = trap_reasons(m, cat)
+    country = info.get("country") or ""
+    code, tax, treaty = TAX.get(country, (None, None, None))
+    mcap = _f(info.get("marketCap"))
 
     row = {
         "ticker": ticker,
-        "name": info.get("shortName") or info.get("longName") or ticker,
+        # London's short names read "UNILEVER PLC ORD 3.5P"
+        "name": ((info.get("longName") or info.get("shortName")) if region == "EU"
+                 else (info.get("shortName") or info.get("longName"))) or ticker,
         "sector": info.get("sector") or "—",
         "industry": info.get("industry") or "",
         "category": cat,
-        # earnings in another currency: the dollar dividend moves with the exchange rate
-        "fx": info.get("financialCurrency") not in (None, "USD"),
-        "mcap": _f(info.get("marketCap")),
+        "region": region,
+        "country": code or (country[:14] or None),
+        "currency": listing_ccy,
+        "tax": tax,
+        "tax_treaty": treaty,
+        # the dividend history may move with an exchange rate: an ADR of a company
+        # reporting in another currency, or a European listing whose rate into the
+        # reporting currency Yahoo lacks
+        "fx": (reporting_ccy != "USD" if region == "US"
+               else fx is None and reporting_ccy != dp.major_currency(listing_ccy)),
+        "mcap": mcap * usd_rate if mcap is not None else None,
         "price": _r(price),
         "yield": _r(yld),
         "yield_5y_avg": _r(avg5),
@@ -569,6 +701,9 @@ def evaluate(ticker: str, info: dict, hist: pd.DataFrame, statements: dict, toda
     }
     detail = {
         "ticker": ticker,
+        "country_name": country,
+        "div_ccy": reporting_ccy if in_reporting else listing_ccy,
+        "fin_ccy": reporting_ccy,
         "rates": dh.get("rates", []),
         "specials": dh.get("specials", []),
         "first_year": dh.get("first_year"),
@@ -594,7 +729,7 @@ def evaluate(ticker: str, info: dict, hist: pd.DataFrame, statements: dict, toda
     return row, detail
 
 
-_FUND_NAME = re.compile(r"\bFund\b", re.I)
+_FUND_NAME = re.compile(r"\bFund\b|\bInvestment Trust\b", re.I)
 _CEF_TEXT  = re.compile(r"closed[- ]?end(ed)?\b[^.]*\bfund", re.I)
 _BDC_TEXT  = re.compile(r"business development company", re.I)
 
@@ -611,8 +746,18 @@ def is_fund(info: dict) -> bool:
                 or any(_FUND_NAME.search(info.get(k) or "") for k in ("longName", "shortName")))
 
 
-def fetch_and_evaluate(ticker: str, today: date) -> tuple[dict | None, dict | None, str | None]:
-    """(row, detail, None), or (None, None, why it was left out)."""
+def region_of(ticker: str) -> str:
+    """Yahoo writes European listings with an exchange suffix (ULVR.L, NOVO-B.CO),
+    US share classes with a dash (BRK-B)."""
+    return "EU" if "." in ticker else "US"
+
+
+def fetch_and_evaluate(ticker: str, today: date, usd: dict | None = None,
+                       fx_for=None) -> tuple[dict | None, dict | None, str | None]:
+    """(row, detail, None), or (None, None, why it was left out). For European
+    listings: usd = {currency: US dollars per unit} (dp.fx_to_usd), fx_for(src,
+    dst) = weekly exchange rates (dp.fx_history, cached by the scan)."""
+    region = region_of(ticker)
     info = dp._yf_call(lambda: dp.yf.Ticker(ticker).info, timeout=20, default=None)
     if not info:
         return None, None, "no quote"
@@ -620,8 +765,15 @@ def fetch_and_evaluate(ticker: str, today: date) -> tuple[dict | None, dict | No
         return None, None, "not a stock"
     if is_fund(info):
         return None, None, "fund"
+    usd_rate = 1.0
+    if region == "EU":
+        if info.get("country") not in EU_COUNTRIES:
+            return None, None, "not European"
+        usd_rate = (usd or {}).get(dp.major_currency(info.get("currency") or ""))
+        if usd_rate is None:
+            return None, None, "no exchange rate"
     mc = _f(info.get("marketCap"))
-    if mc is None or mc < MIN_MCAP:
+    if mc is None or mc * usd_rate < MIN_MCAP:
         return None, None, "market cap"
     yld = _f(info.get("dividendYield"))
     if yld is None or yld < MIN_YIELD:
@@ -632,10 +784,35 @@ def fetch_and_evaluate(ticker: str, today: date) -> tuple[dict | None, dict | No
     if hist is None or hist.empty or "Dividends" not in hist:
         return None, None, "no price history"
     statements = dp.get_annual_statements(ticker)
-    row, detail = evaluate(ticker, info, hist, statements, today)
+    fx = None
+    listing_ccy, reporting_ccy = info.get("currency") or "", info.get("financialCurrency") or ""
+    if region == "EU" and fx_for and reporting_ccy and dp.major_currency(listing_ccy) != reporting_ccy:
+        fx = fx_for(listing_ccy, reporting_ccy)
+    row, detail = evaluate(ticker, info, hist, statements, today, region=region, fx=fx, usd_rate=usd_rate)
     if row["score"] is None:
         return None, None, "no figures"
+    row["_key"] = dp.company_key(info.get("longName") or info.get("shortName"))
     return row, detail, None
+
+
+def replace_adrs(rows: list[dict], details: dict) -> int:
+    """Drop the US ADR of each European company whose home listing was scored
+    (matched by country and name), noting its ticker on the home listing's
+    row. Returns how many were dropped; rows lose their "_key"."""
+    home = {r["_key"]: r for r in rows if r["region"] == "EU" and r.get("_key")}
+    keep, dropped = [], 0
+    for r in rows:
+        eu = home.get(r.get("_key")) if r["region"] == "US" else None
+        if eu is not None and (details.get(r["ticker"]) or {}).get("country_name") in EU_COUNTRIES:
+            eu["adr"] = r["ticker"]
+            details.pop(r["ticker"], None)
+            dropped += 1
+            continue
+        keep.append(r)
+    for r in keep:
+        r.pop("_key", None)
+    rows[:] = keep
+    return dropped
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -684,16 +861,25 @@ def _scan(tickers: list[str] | None) -> None:
     _state.update(running=True, done=0, total=0, error=None,
                   started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     rows, details, skipped = [], {}, Counter()
+    fx_cache: dict = {}
+
+    def fx_for(src: str, dst: str):
+        if (src, dst) not in fx_cache:
+            fx_cache[(src, dst)] = dp.fx_history(src, dst)
+        return fx_cache[(src, dst)]
+
     try:
         with dp.patient_yahoo() as stats:
             if tickers is None:
-                tickers = list(dp.get_universe_quotes(MIN_MCAP, min_dividend_yield=MIN_YIELD))
+                tickers = (list(dp.get_universe_quotes(MIN_MCAP, min_dividend_yield=MIN_YIELD))
+                           + list(dp.get_europe_quotes(MIN_MCAP, MIN_YIELD)))
             _state["total"] = len(tickers)
+            usd = dp.fx_to_usd(dp.EU_CURRENCIES) if any(region_of(t) == "EU" for t in tickers) else {}
             today = datetime.now(ET).date()
             for i, t in enumerate(tickers, 1):
                 _state["done"] = i
                 try:
-                    row, detail, why = fetch_and_evaluate(t, today)
+                    row, detail, why = fetch_and_evaluate(t, today, usd, fx_for)
                 except Exception as e:                    # one bad stock is not the scan
                     print(f"[DIV] {t} skipped: {type(e).__name__}: {e}")
                     skipped["error"] += 1
@@ -716,11 +902,16 @@ def _scan(tickers: list[str] | None) -> None:
             _state["error"] = (f"{failed} of {calls} Yahoo calls failed; "
                                "the previous results stay.")
             return
+        adrs = replace_adrs(rows, details)
         rows.sort(key=lambda r: -(r["score"] or 0))
+        regions = Counter(r["region"] for r in rows)
+        print(f"[DIV] {adrs} European ADRs replaced by their home listings; "
+              f"{regions['US']} US and {regions['EU']} European stocks")
         _save({
             "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "stats": {"universe": len(tickers), "scored": len(rows), "skipped": dict(skipped),
-                      "calls": calls, "failed": failed, "minutes": minutes},
+                      "calls": calls, "failed": failed, "minutes": minutes,
+                      "regions": dict(regions), "adrs_replaced": adrs},
             "rules": {"min_mcap": MIN_MCAP, "min_yield": MIN_YIELD, "weights": WEIGHTS,
                       "trap_min_yield": TRAP_MIN_YIELD, "cut_years": CUT_YEARS},
             "stocks": rows,
