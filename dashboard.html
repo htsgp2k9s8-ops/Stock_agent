@@ -891,6 +891,7 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
   <div class="sec" id="sec-dividends">
     <div class="scanbar"><span id="dv-txt">Loading&hellip;</span><span class="scanbar-ts" id="dv-ts"></span><button class="btn wr" id="btn-dv-scan" onclick="dvScan()">&#x25B6; Scan Now</button></div>
     <div class="toolbar" id="dv-filters">
+      <select class="inp" id="dv-region" onchange="renderDividends()"><option value="">US + Europe</option><option value="US">US</option><option value="EU">Europe</option></select>
       <select class="inp" id="dv-yield" onchange="renderDividends()"><option value="0">Any yield</option><option value="2">Yield &ge; 2 %</option><option value="3">Yield &ge; 3 %</option><option value="4">Yield &ge; 4 %</option><option value="5">Yield &ge; 5 %</option></select>
       <select class="inp" id="dv-streak" onchange="renderDividends()"><option value="0">Any streak</option><option value="5">Streak &ge; 5 y</option><option value="10">Streak &ge; 10 y</option><option value="25">Streak &ge; 25 y</option></select>
       <select class="inp" id="dv-sector" onchange="renderDividends()"><option value="">All sectors</option></select>
@@ -899,15 +900,17 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
       <span id="dv-cnt" style="color:var(--muted);font-size:11px"></span>
     </div>
     <div class="tw"><table class="t-rank dv-t" id="dv-table">
-      <thead><tr><th>#</th><th data-k="ticker">Ticker</th><th data-k="score">Score</th><th data-k="yield">Yield</th><th data-k="yield_vs_avg">vs 5Y avg</th><th data-k="streak">Streak</th><th data-k="dgr5">DGR 5Y</th><th data-k="chowder">Chowder</th><th data-k="payout_eps">Payout</th><th data-k="payout_cash">Cash payout</th><th data-k="nd_ebitda">Debt / EBITDA</th><th data-k="ex_date">Ex-date</th></tr></thead>
-      <tbody id="dv-tbody"><tr><td colspan="12" style="text-align:center;padding:30px;color:var(--muted)">Loading&hellip;</td></tr></tbody>
+      <thead><tr><th>#</th><th data-k="ticker">Ticker</th><th data-k="country">Country</th><th data-k="currency">Ccy</th><th data-k="score">Score</th><th data-k="yield">Yield</th><th data-k="tax">Tax</th><th data-k="yield_vs_avg">vs 5Y avg</th><th data-k="streak">Streak</th><th data-k="dgr5">DGR 5Y</th><th data-k="chowder">Chowder</th><th data-k="payout_eps">Payout</th><th data-k="payout_cash">Cash payout</th><th data-k="nd_ebitda">Debt / EBITDA</th><th data-k="ex_date">Ex-date</th></tr></thead>
+      <tbody id="dv-tbody"><tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted)">Loading&hellip;</td></tr></tbody>
     </table></div>
     <div id="dv-more"></div>
-    <div class="opt-legend"><b>Dividend Radar</b> išče ameriške delnice z vrednostjo nad 2 mrd $ in dividendnim donosom vsaj 1,5 %, primerne za dolgoročen denarni tok iz dividend. Pregled se osveži vsako soboto. Klik na vrstico odpre podrobnosti: zgodovino dividende, payout po letih in razčlenitev ocene.<br>
+    <div class="opt-legend"><b>Dividend Radar</b> išče ameriške in evropske delnice z vrednostjo nad 2 mrd $ in dividendnim donosom vsaj 1,5 %, primerne za dolgoročen denarni tok iz dividend. Evropske so domače kotacije na borzah v Londonu, Frankfurtu (Xetra), Parizu, Amsterdamu, Bruslju, Lizboni, Dublinu, Milanu, Madridu, na Dunaju, v Švici, Stockholmu, Kopenhagnu, Helsinkih in Oslu. Pregled se osveži vsako soboto. Klik na vrstico odpre podrobnosti: zgodovino dividende, payout po letih in razčlenitev ocene.<br>
     <b>Score</b> (0–100) sestavljajo štirje deli: <b>varnost</b> 35 % (payout iz denarnega toka in iz dobička, dolg, pokritost obresti, zmanjšanja dividende v zadnjih 20 letih, torej tudi v krizi 2008–09; nedavno zmanjšanje šteje več kot staro), <b>rast</b> 25 % (zaporedna leta rasti, 5-letna rast dividende), <b>donos</b> 25 % (donos in donos glede na lastno 5-letno povprečje; zelo visok donos dobi manj točk, ker je tveganje večje) in <b>stabilnost</b> 15 % (trend prihodkov in dobička, beta, 5-letni trend cene).<br>
     <b>vs 5Y avg</b> je današnji donos, deljen s 5-letnim povprečjem: nad 1 je delnica glede na svojo zgodovino poceni. <b>Streak</b> je število zaporednih let z višjo dividendo; »+« pomeni, da Yahoojeva zgodovina ne seže dlje. <b>DGR 5Y</b> je povprečna letna rast dividende v zadnjih 5 letih (siva, če gre za okrevanje po zmanjšanju; ta se v oceno ne šteje). <b>Chowder</b> = donos + DGR 5Y: dobro je vsaj 12, pri utilities vsaj 8.<br>
     <b>Payout</b> je delež dobička, izplačan kot dividenda; dobro je 30–60 %, pri utilities do 80 %. Pri REIT-ih se zaradi amortizacije ne upošteva. <b>Cash payout</b> je delež prostega denarnega toka (FCF) zadnjih 4 let, pri REIT-ih in midstreamu delež denarnega toka iz poslovanja (OCF); dobro je do 70 %. Za banke, zavarovalnice in utilities se ne računa. <b>Debt / EBITDA</b> je neto dolg glede na EBITDA: dobro je do 3, pri utilities in REIT-ih do približno 6.<br>
-    <span class="badge br">Yield trap</span> pomeni visok donos (od 6 %), ki morda ne bo zdržal: dividenda je večja od denarnega toka ali dobička, podjetje posluje z izgubo, cena je močno padla, dividenda je bila nedavno zmanjšana ali je dolg visok. <span class="badge by">FX</span> pomeni, da podjetje poroča v tuji valuti, zato dolarska dividenda niha s tečajem in niz rasti v dolarjih ni zanesljiv.</div>
+    <span class="badge br">Yield trap</span> pomeni visok donos (od 6 %), ki morda ne bo zdržal: dividenda je večja od denarnega toka ali dobička, podjetje posluje z izgubo, cena je močno padla, dividenda je bila nedavno zmanjšana ali je dolg visok. <span class="badge by">FX</span> pomeni, da je dividenda zapisana v drugi valuti, kot podjetje poroča (ameriški ADR neevropskega podjetja), zato niha s tečajem in niz rasti ni zanesljiv.<br>
+    <b>Country</b> je država sedeža podjetja, <b>Ccy</b> valuta, v kateri delnica kotira (GBp so penije, stotinke funta). Evropsko podjetje z ameriškim ADR (Unilever: UL) je prikazano z domačo kotacijo; ADR je naveden v podrobnostih in ga najde tudi iskanje. Kadar podjetje poroča v drugi valuti, kot kotira (Shell: dolarji, London: penije), se zgodovina dividende meri v tisti od obeh valut, v kateri je bolj gladka, torej v kateri jo podjetje razglaša.<br>
+    <b>Tax</b> je davek, ki ga ob izplačilu odtegne država sedeža podjetja (ZDA: 15 % z obrazcem W-8BEN). Slovenija obdavči dividende s 25 % in prizna tuji davek do stopnje iz sporazuma, večinoma 15 %. Kar je odtegnjeno nad tem (Švica 35 %, Nemčija 26,4 %), lahko zahtevaš nazaj v tisti državi, sicer je izgubljeno; kjer je odtegljaj nižji (Velika Britanija 0 %), v Sloveniji doplačaš do 25 %. Stopnje so iz PwC Worldwide Tax Summaries (2026).</div>
   </div>
 
   <!-- ═══ DIP CAPTURE ═══════════════════════════════════════════════════════ -->
@@ -2513,10 +2516,27 @@ function dvScoreBar(v){
   return`<div class="ob"><span class="on" style="color:${col}">${v.toFixed(1)}</span><div class="obg"><div class="obf" style="width:${Math.min(v,100)}%;background:${col}"></div></div></div>`;
 }
 const _dvPct=(v,d=1)=>v==null?'—':_n(v,d)+'&nbsp;%';
-function _dvAmt(v){
+const _DV_SYM={USD:'$',EUR:'€',GBP:'£'};
+function _dvAmt(v,c='USD'){
   if(v==null)return'—';
-  const a=Math.abs(v),s=v<0?'−':'';
-  return a>=1e9?`${s}$${_n(a/1e9,1)}B`:`${s}$${_n(a/1e6,0)}M`;
+  const a=Math.abs(v),s=v<0?'−':'',n=a>=1e9?_n(a/1e9,1)+'B':_n(a/1e6,0)+'M';
+  return _DV_SYM[c]?`${s}${_DV_SYM[c]}${n}`:`${s}${n} ${_e(c||'')}`;
+}
+function _dvMoney(v,c,d=2){
+  // a dividend in its own currency: $1.23, €1.23, £1.23, 123.4p (GBp: pence), 1.23 CHF
+  if(v==null)return'—';
+  const n=Number(v);
+  if(c==='GBp')return n.toFixed(n>=100?1:2)+'p';
+  return _DV_SYM[c||'USD']?_DV_SYM[c||'USD']+n.toFixed(d):n.toFixed(d)+' '+c;
+}
+function _dvTax(s){
+  if(s.tax==null)return'<span class="mt">—</span>';
+  const t=s.tax,tr=s.tax_treaty,over=tr!=null&&t>tr;
+  let tip=s.region==='US'&&s.country==='US'?'ZDA odtegnejo 15 % z obrazcem W-8BEN (brez njega 30 %).':`Država sedeža odtegne ${_n(t,t%1?1:0)} %.`;
+  if(over)tip+=` Slovenija prizna ${tr} %, razliko ${_n(t-tr,t%1?1:0)} % lahko zahtevaš nazaj v tej državi, sicer je izgubljena.`;
+  else if(tr!=null)tip+=' Slovenija ta davek prizna; doplačaš do 25 %.';
+  else tip+=' Sporazuma s Slovenijo ni: Slovenija prizna tuji davek največ do 25 %.';
+  return`<span title="${_attr(tip)}"${over?' style="color:var(--yellow)"':''}>${_n(t,t%1?1:0)}&nbsp;%</span>`;
 }
 function _dvClearCharts(){Object.values(_dvCharts).forEach(c=>c.destroy());_dvCharts={};}
 async function loadDividends(){
@@ -2524,7 +2544,7 @@ async function loadDividends(){
     _dvBound=true;
     document.querySelectorAll('#dv-table th[data-k]').forEach(th=>th.addEventListener('click',()=>{
       const k=th.dataset.k;
-      _dvSort=_dvSort.k===k?{k,dir:-_dvSort.dir}:{k,dir:['ticker','ex_date','payout_eps','payout_cash','nd_ebitda'].includes(k)?1:-1};
+      _dvSort=_dvSort.k===k?{k,dir:-_dvSort.dir}:{k,dir:['ticker','country','currency','tax','ex_date','payout_eps','payout_cash','nd_ebitda'].includes(k)?1:-1};
       renderDividends();
     }));
   }
@@ -2551,7 +2571,10 @@ function _dvStatus(){
   const d=_dvData||{},n=(d.stocks||[]).length,ru=d.rules||{};
   if(d.running)setMsg('dv-txt',`<span class="spin"></span>Scanning&hellip; ${d.total?`${d.done} / ${d.total}`:''}`+(n?` <span class="mt">(the table shows the last scan)</span>`:''),'');
   else if(d.error)setMsg('dv-txt','&#9888; '+_e(d.error),'var(--red)');
-  else if(d.built_at)setMsg('dv-txt',`${n} stocks · market cap &ge; $${(ru.min_mcap||2e9)/1e9}B, yield &ge; ${_n(ru.min_yield||1.5,1)} % · rescanned every Saturday`,'');
+  else if(d.built_at){
+    const st=d.stocks||[],nu=st.filter(s=>s.region!=='EU').length;
+    setMsg('dv-txt',`${n} stocks (US ${nu}, Europe ${n-nu}) · market cap &ge; $${(ru.min_mcap||2e9)/1e9}B, yield &ge; ${_n(ru.min_yield||1.5,1)} % · rescanned every Saturday`,'');
+  }
   else setMsg('dv-txt','No scan yet: the first runs on Saturday.','var(--muted)');
   document.getElementById('dv-ts').textContent=d.built_at?'Updated '+ts(d.built_at):'';
 }
@@ -2560,16 +2583,19 @@ function renderDividends(){
   _dvClearCharts();
   const d=_dvData||{},rows=d.stocks||[];
   if(!rows.length){
-    document.getElementById('dv-tbody').innerHTML=`<tr><td colspan="12" style="text-align:center;padding:30px;color:var(--muted)">${d.built_at?'No stocks':'No data yet'}</td></tr>`;
+    document.getElementById('dv-tbody').innerHTML=`<tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted)">${d.built_at?'No stocks':'No data yet'}</td></tr>`;
     document.getElementById('dv-more').innerHTML='';document.getElementById('dv-cnt').textContent='';
     return;
   }
   const minY=+document.getElementById('dv-yield').value,minS=+document.getElementById('dv-streak').value;
   const sec=document.getElementById('dv-sector').value,noTrap=document.getElementById('dv-notrap').checked;
+  const reg=document.getElementById('dv-region').value;
   const q=(document.getElementById('dv-search').value||'').trim().toUpperCase();
   const list=rows.filter(s=>(s.yield||0)>=minY&&(s.streak||0)>=minS&&(!sec||s.sector===sec)&&!(noTrap&&s.trap)
-    &&(!q||s.ticker.includes(q)||(s.name||'').toUpperCase().includes(q)));
-  const exact=s=>!q?0:s.ticker===q?0:s.ticker.startsWith(q)?1:2;   // a search puts the ticker itself first
+    &&(!reg||(s.region||'US')===reg)
+    &&(!q||s.ticker.includes(q)||(s.name||'').toUpperCase().includes(q)||s.adr===q));
+  // a search puts the ticker itself first (a European company also under its US ADR)
+  const exact=s=>!q?0:s.ticker===q||s.adr===q||s.ticker.split('.')[0]===q?0:s.ticker.startsWith(q)?1:2;
   list.sort((a,b)=>{
     const e=exact(a)-exact(b);if(e)return e;
     const va=a[_dvSort.k],vb=b[_dvSort.k];
@@ -2584,7 +2610,7 @@ function renderDividends(){
   document.getElementById('dv-cnt').textContent=`${list.length} of ${rows.length}`;
   const shown=_dvAll?list:list.slice(0,DV_SHOW);
   document.getElementById('dv-tbody').innerHTML=shown.length?shown.map((s,i)=>_dvRow(s,i)).join('')
-    :'<tr><td colspan="12" style="text-align:center;padding:30px;color:var(--muted)">No stocks for this filter</td></tr>';
+    :'<tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted)">No stocks for this filter</td></tr>';
   document.getElementById('dv-more').innerHTML=list.length>DV_SHOW
     ?`<div class="dv-more"><button class="btn" onclick="_dvAll=!_dvAll;renderDividends()">${_dvAll?`Show the top ${DV_SHOW}`:`Show all ${list.length}`}</button></div>`:'';
 }
@@ -2600,9 +2626,12 @@ function _dvRow(s,i){
     :`<span class="${s.payout_cash==null?'':s.payout_cash<=70?'pos':s.payout_cash>100?'neg':''}">${_dvPct(s.payout_cash,0)}</span>${s.payout_cash_kind==='ocf'?' <span class="mt">OCF</span>':''}`;
   return`<tr class="dv-row" onclick="dvToggle('${id}')">
     <td class="rn">#${i+1}</td>
-    <td><span class="tt">${_e(s.ticker)}</span>${s.trap?' <span class="badge br" title="Visok donos, ki morda ne bo zdržal: odpri vrstico za razloge">Yield trap</span>':''}${s.fx?' <span class="badge by" title="Poroča v tuji valuti: dolarska dividenda niha s tečajem">FX</span>':''}<br><span class="mt">${_e((s.name||'').slice(0,26))}</span></td>
+    <td><span class="tt">${_e(s.ticker)}</span>${s.trap?' <span class="badge br" title="Visok donos, ki morda ne bo zdržal: odpri vrstico za razloge">Yield trap</span>':''}${s.fx?' <span class="badge by" title="Dividenda je zapisana v drugi valuti, kot podjetje poroča: niz rasti niha s tečajem">FX</span>':''}<br><span class="mt">${_e((s.name||'').slice(0,26))}</span></td>
+    <td>${s.country?_e(s.country):'—'}</td>
+    <td class="mt">${_e(s.currency||'USD')}</td>
     <td>${dvScoreBar(s.score)}</td>
     <td class="pos">${_dvPct(s.yield,2)}</td>
+    <td>${_dvTax(s)}</td>
     <td class="${vs==null?'':vs>=1.1?'pos':vs<0.9?'neg':''}">${vs!=null?_n(vs,2)+'×':'—'}</td>
     <td>${s.streak!=null?s.streak+(s.streak_capped?'+':'')+'&nbsp;y':'—'}${s.cuts?`<br><span class="mt" title="Zmanjšanja dividende v zadnjih 20 letih">${s.cuts} cut${s.cuts>1?'s':''}</span>`:''}</td>
     <td class="${s.dgr5_after_cut?'mt':pCls(s.dgr5)}"${s.dgr5_after_cut?' title="Rast po zmanjšanju dividende: v oceno se ne šteje"':''}>${_dvPct(s.dgr5)}</td>
@@ -2612,7 +2641,7 @@ function _dvRow(s,i){
     <td>${s.nd_ebitda!=null?_n(s.nd_ebitda,1)+'×':'—'}</td>
     <td>${s.ex_date?fmtDateSl(s.ex_date):'—'}</td>
   </tr>
-  <tr class="dv-det" id="dv-d-${id}" style="display:none"><td colspan="12"><div class="dv-dw" id="dv-w-${id}"><span class="spin"></span></div></td></tr>`;
+  <tr class="dv-det" id="dv-d-${id}" style="display:none"><td colspan="15"><div class="dv-dw" id="dv-w-${id}"><span class="spin"></span></div></td></tr>`;
 }
 async function dvToggle(t){
   const row=document.getElementById('dv-d-'+t);if(!row)return;
@@ -2642,7 +2671,13 @@ function _dvDetail(s,x){
     return`<span>${l}</span><div class="dv-pb"><div style="width:${v||0}%;background:${bar(v||0)}"></div></div><span>${v!=null?v:'—'}</span>`;
   }).join('');
   const per=v=>v!=null?P(v)+' / y':'—';
+  const dc=x.div_ccy||s.currency||'USD',fc=x.fin_ccy||'USD';
   const kv=[
+    ['Country',_e(x.country_name||s.country||'—')],
+    ['Market cap',_dvAmt(s.mcap)],
+    ['Price',s.price!=null?_dvMoney(s.price,s.currency||'USD'):'—'],
+    ...(s.adr?[['US ADR',_e(s.adr)]]:[]),
+    ...(dc!==(s.currency||'USD')?[['Dividends measured in',`${_e(dc)} <span class="mt">(declared currency)</span>`]]:[]),
     ['Frequency',s.frequency||'—'],
     ['Paying since',x.first_year||'—'],
     ['Years without a cut',x.no_cut_years!=null?x.no_cut_years:'—'],
@@ -2662,27 +2697,27 @@ function _dvDetail(s,x){
   const kind=s.payout_cash_kind==='ocf'?'ocf':'fcf',KN=kind.toUpperCase();
   const fy=(x.fy||[]).length&&s.category!=='financial'?`<div class="ai-h">Dividends paid and cash flow (fiscal years)${s.payout_cash_kind?'':' · not scored'}</div><table class="dv-fy"><tr><th>Year</th><th>Dividends</th><th>${KN}</th><th>Payout</th></tr>`
     +x.fy.map(r=>{const c=r[kind],p=c>0?r.div/c*100:null;
-      return`<tr><td>${r.year}</td><td>${_dvAmt(r.div)}</td><td>${_dvAmt(c)}</td><td class="${p==null?'neg':p<=70?'pos':p>100?'neg':''}">${p!=null?_n(p,0)+'&nbsp;%':(c!=null?'neg. '+KN:'—')}</td></tr>`;}).join('')
+      return`<tr><td>${r.year}</td><td>${_dvAmt(r.div,fc)}</td><td>${_dvAmt(c,fc)}</td><td class="${p==null?'neg':p<=70?'pos':p>100?'neg':''}">${p!=null?_n(p,0)+'&nbsp;%':(c!=null?'neg. '+KN:'—')}</td></tr>`;}).join('')
     +`</table>`:'';
-  const sp=(x.specials||[]).length?`<div class="mt" style="font-size:11px;margin-top:6px">Special dividends (not counted): ${x.specials.map(([d,v])=>`${fmtDateSl(d)} $${_n(v,2)}`).join(', ')}</div>`:'';
+  const sp=(x.specials||[]).length?`<div class="mt" style="font-size:11px;margin-top:6px">Special dividends (not counted): ${x.specials.map(([d,v])=>`${fmtDateSl(d)} ${_dvMoney(v,dc)}`).join(', ')}</div>`:'';
   const traps=(x.trap_reasons||[]).length?`<div class="ai-h" style="color:var(--red)">Yield trap</div><ul class="dv-traps">${x.trap_reasons.map(r=>`<li>${_e(r)}</li>`).join('')}</ul>`:'';
   return`${traps}<div class="dv-grid">
-    <div><div class="ai-h">Dividend per share, annual rate</div><div class="dv-chart"><canvas id="dv-c-${id}"></canvas></div>${sp}${fy}</div>
+    <div><div class="ai-h">Dividend per share, annual rate${dc!=='USD'?` (${_e(dc)})`:''}</div><div class="dv-chart"><canvas id="dv-c-${id}"></canvas></div>${sp}${fy}</div>
     <div><div class="ai-h">Score ${s.score!=null?_n(s.score,1):'—'}</div><div class="dv-parts">${parts}</div><div class="dv-kv">${kv}</div>
       <div style="margin-top:10px"><a href="#" onclick="openDivStock('${id}');return false" style="color:var(--a2);font-size:12px">Stock page &rarr;</a></div></div>
   </div>`;
 }
 function _dvChart(t,x){
-  const cv=document.getElementById('dv-c-'+t),r=x.rates||[];
+  const cv=document.getElementById('dv-c-'+t),r=x.rates||[],dc=x.div_ccy||'USD';
   if(!cv||!r.length)return;
   if(_dvCharts[t])_dvCharts[t].destroy();
   _dvCharts[t]=new Chart(cv,{type:'bar',
     data:{labels:r.map(a=>a[0]),datasets:[{data:r.map(a=>a[1]),borderRadius:3,
-      backgroundColor:r.map((a,i)=>i&&a[1]<r[i-1][1]*0.9?'rgba(248,113,113,.75)':'rgba(96,165,250,.6)')}]},
+      backgroundColor:r.map((a,i)=>(x.cut_years?x.cut_years.includes(a[0]):i&&a[1]<r[i-1][1]*0.9)?'rgba(248,113,113,.75)':'rgba(96,165,250,.6)')}]},
     options:{responsive:true,maintainAspectRatio:false,animation:false,
-      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'$'+Number(c.raw).toFixed(3)+(c.dataIndex===r.length-1?' (now)':'')}}},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>_dvMoney(c.raw,dc,3)+(c.dataIndex===r.length-1?' (now)':'')}}},
       scales:{x:{ticks:{color:'#475569',font:{size:9.5},maxRotation:0,autoSkip:true},grid:{display:false}},
-              y:{beginAtZero:true,ticks:{color:'#475569',font:{size:9.5},callback:v=>'$'+v},grid:{color:'rgba(255,255,255,.04)'}}}}});
+              y:{beginAtZero:true,ticks:{color:'#475569',font:{size:9.5},callback:v=>dc==='GBp'?v+'p':(_DV_SYM[dc]||'')+v},grid:{color:'rgba(255,255,255,.04)'}}}}});
 }
 async function dvScan(){
   const btn=document.getElementById('btn-dv-scan');if(btn)btn.disabled=true;
