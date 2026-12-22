@@ -338,6 +338,25 @@ tbody td{padding:6px 10px;vertical-align:middle}
 .opt-flags{display:inline-flex;gap:3px;flex-wrap:wrap;margin-top:3px}
 .opt-legend{font-size:11px;color:var(--muted);line-height:1.75;max-width:1000px;margin-bottom:24px}
 .opt-legend b{color:var(--text)}
+.dv-chk{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.dv-t .dv-row{cursor:pointer}
+.dv-t .dv-det>td{white-space:normal!important;background:var(--card);padding:12px 16px 14px;border-bottom:1px solid var(--border)}
+.dv-t .dv-det div,.dv-t .dv-det span,.dv-t .dv-det li{white-space:normal}
+.dv-grid{display:grid;grid-template-columns:minmax(260px,1.25fr) minmax(250px,1fr);gap:12px 26px}
+.dv-chart{position:relative;height:200px}
+.dv-parts{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;font-size:11.5px;margin-bottom:10px}
+.dv-pb{height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.dv-pb>div{height:100%}
+.dv-kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:12px}
+.dv-kv>span:nth-child(odd){color:var(--muted)}
+.dv-fy{font-size:11.5px;border-collapse:collapse;width:auto!important;min-width:0!important}
+.dv-fy th,.dv-fy td{padding:2px 14px 2px 0;text-align:right;white-space:nowrap!important;font-weight:400}
+.dv-fy th{color:var(--muted);font-size:10.5px}
+.dv-fy th:first-child,.dv-fy td:first-child{text-align:left}
+.dv-traps{color:var(--red);font-size:12px;margin:4px 0 8px;padding-left:18px}
+.dv-more{margin:10px 0 18px}
+@media (max-width:768px){.dv-grid{grid-template-columns:1fr}
+  .dv-t .dv-dw{position:sticky;left:12px;max-width:calc(100vw - 52px)}}
 .ob-badge{display:inline-block;margin-top:3px}
 /* ── Stock page: Volatilnost tab ───────────────────────────────────────────── */
 .sv-note{font-size:12px;line-height:1.7;color:var(--text);background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin-bottom:16px}
@@ -549,7 +568,7 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
         <div class="tn-dd-item" onclick="navTo('scanner')">Growth Radar</div>
         <div class="tn-dd-item" onclick="navTo('bottom')">Correction Finder</div>
         <div class="tn-dd-item" onclick="navTo('sell')">Sell Radar</div>
-        <div class="tn-dd-item" onclick="navTo('dividends')">Dividend Capture</div>
+        <div class="tn-dd-item" onclick="navTo('dividends')">Dividend Radar</div>
         <div class="tn-dd-item" onclick="navTo('dips')">Dip Capture</div>
         <div class="tn-dd-item" onclick="navTo('options')">Options Radar</div>
         <div class="tn-dd-item" onclick="navTo('ideas')">Option Log</div>
@@ -868,19 +887,27 @@ body.ro .col2.trade-col2{grid-template-columns:minmax(0,1fr)}
     </div>
   </div>
 
-  <!-- ═══ DIVIDEND CAPTURE ══════════════════════════════════════════════════ -->
+  <!-- ═══ DIVIDEND RADAR (dividends.py) ═══════════════════════════════════════ -->
   <div class="sec" id="sec-dividends">
-    <div class="toolbar" style="margin-bottom:14px">
-      <button class="btn wr" id="btn-div-scan" onclick="triggerDividendScan()">&#x25B6; Scan Now</button>
-      <span id="div-txt" style="font-size:11px;color:var(--muted)">No data — click Scan Now</span>
-      <span id="div-ts" style="font-size:10.5px;color:var(--muted)"></span>
-      <span id="div-cnt" style="color:var(--muted);font-size:11px"></span>
+    <div class="scanbar"><span id="dv-txt">Loading&hellip;</span><span class="scanbar-ts" id="dv-ts"></span><button class="btn wr" id="btn-dv-scan" onclick="dvScan()">&#x25B6; Scan Now</button></div>
+    <div class="toolbar" id="dv-filters">
+      <select class="inp" id="dv-yield" onchange="renderDividends()"><option value="0">Any yield</option><option value="2">Yield &ge; 2 %</option><option value="3">Yield &ge; 3 %</option><option value="4">Yield &ge; 4 %</option><option value="5">Yield &ge; 5 %</option></select>
+      <select class="inp" id="dv-streak" onchange="renderDividends()"><option value="0">Any streak</option><option value="5">Streak &ge; 5 y</option><option value="10">Streak &ge; 10 y</option><option value="25">Streak &ge; 25 y</option></select>
+      <select class="inp" id="dv-sector" onchange="renderDividends()"><option value="">All sectors</option></select>
+      <label class="dv-chk"><input type="checkbox" id="dv-notrap" onchange="renderDividends()"> Hide yield traps</label>
+      <input class="inp" id="dv-search" placeholder="Ticker or name" oninput="renderDividends()" style="width:170px">
+      <span id="dv-cnt" style="color:var(--muted);font-size:11px"></span>
     </div>
-    <div id="div-msg"></div>
-    <div class="tw"><table class="t-rank hide-c3 hide-c4">
-      <thead><tr><th>#</th><th>Ticker</th><th>Company</th><th>Sector</th><th>Ex-Date</th><th>Pay Date</th><th>Price</th><th>Yield</th><th>Div Amount</th><th>EPS Gr. YoY</th><th>RSI</th><th>Recovery Score</th></tr></thead>
-      <tbody id="div-tbody"><tr><td colspan="12" style="text-align:center;padding:30px;color:var(--muted)">Zaženite scan za prikaz rezultatov</td></tr></tbody>
+    <div class="tw"><table class="t-rank dv-t" id="dv-table">
+      <thead><tr><th>#</th><th data-k="ticker">Ticker</th><th data-k="score">Score</th><th data-k="yield">Yield</th><th data-k="yield_vs_avg">vs 5Y avg</th><th data-k="streak">Streak</th><th data-k="dgr5">DGR 5Y</th><th data-k="chowder">Chowder</th><th data-k="payout_eps">Payout</th><th data-k="payout_cash">Cash payout</th><th data-k="nd_ebitda">Debt / EBITDA</th><th data-k="ex_date">Ex-date</th></tr></thead>
+      <tbody id="dv-tbody"><tr><td colspan="12" style="text-align:center;padding:30px;color:var(--muted)">Loading&hellip;</td></tr></tbody>
     </table></div>
+    <div id="dv-more"></div>
+    <div class="opt-legend"><b>Dividend Radar</b> išče ameriške delnice z vrednostjo nad 2 mrd $ in dividendnim donosom vsaj 1,5 %, primerne za dolgoročen denarni tok iz dividend. Pregled se osveži vsako soboto. Klik na vrstico odpre podrobnosti: zgodovino dividende, payout po letih in razčlenitev ocene.<br>
+    <b>Score</b> (0–100) sestavljajo štirje deli: <b>varnost</b> 35 % (payout iz denarnega toka in iz dobička, dolg, pokritost obresti, zmanjšanja dividende v zadnjih 20 letih, torej tudi v krizi 2008–09; nedavno zmanjšanje šteje več kot staro), <b>rast</b> 25 % (zaporedna leta rasti, 5-letna rast dividende), <b>donos</b> 25 % (donos in donos glede na lastno 5-letno povprečje; zelo visok donos dobi manj točk, ker je tveganje večje) in <b>stabilnost</b> 15 % (trend prihodkov in dobička, beta, 5-letni trend cene).<br>
+    <b>vs 5Y avg</b> je današnji donos, deljen s 5-letnim povprečjem: nad 1 je delnica glede na svojo zgodovino poceni. <b>Streak</b> je število zaporednih let z višjo dividendo; »+« pomeni, da Yahoojeva zgodovina ne seže dlje. <b>DGR 5Y</b> je povprečna letna rast dividende v zadnjih 5 letih (siva, če gre za okrevanje po zmanjšanju; ta se v oceno ne šteje). <b>Chowder</b> = donos + DGR 5Y: dobro je vsaj 12, pri utilities vsaj 8.<br>
+    <b>Payout</b> je delež dobička, izplačan kot dividenda; dobro je 30–60 %, pri utilities do 80 %. Pri REIT-ih se zaradi amortizacije ne upošteva. <b>Cash payout</b> je delež prostega denarnega toka (FCF) zadnjih 4 let, pri REIT-ih in midstreamu delež denarnega toka iz poslovanja (OCF); dobro je do 70 %. Za banke, zavarovalnice in utilities se ne računa. <b>Debt / EBITDA</b> je neto dolg glede na EBITDA: dobro je do 3, pri utilities in REIT-ih do približno 6.<br>
+    <span class="badge br">Yield trap</span> pomeni visok donos (od 6 %), ki morda ne bo zdržal: dividenda je večja od denarnega toka ali dobička, podjetje posluje z izgubo, cena je močno padla, dividenda je bila nedavno zmanjšana ali je dolg visok. <span class="badge by">FX</span> pomeni, da podjetje poroča v tuji valuti, zato dolarska dividenda niha s tečajem in niz rasti v dolarjih ni zanesljiv.</div>
   </div>
 
   <!-- ═══ DIP CAPTURE ═══════════════════════════════════════════════════════ -->
@@ -2466,58 +2493,206 @@ function switchTab(el,paneId,secId){
   sec.querySelectorAll('.tab-pane').forEach(p=>p.classList.toggle('active',p.id===paneId));
 }
 
-/* ═══ DIVIDEND CAPTURE ══════════════════════════════════════════════════════ */
-let _divPoll=null;
-function openDividendStock(ticker){
-  // Reuses the existing Stock Analysis flow (/api/analyze) instead of openStock(),
-  // since most dividend candidates (REITs, BDCs, utilities) don't pass the growth
-  // scanner's OGM>=65 filter and so aren't in its cache — openStock would 404.
+/* ═══ DIVIDEND RADAR ════════════════════════════════════════════════════════
+   /api/dividends/radar: long-term dividend stocks ranked by the Dividend Score
+   (dividends.py, scanned on Saturday). A row click opens the stock's details
+   (/api/dividends/radar/{ticker}) in the row under it. */
+let _dvData=null,_dvPoll=null,_dvBound=false,_dvSort={k:'score',dir:-1},_dvAll=false,_dvDet={},_dvCharts={};
+const DV_SHOW=100;
+function openDivStock(ticker){
+  // the Stock Analysis flow (/api/analyze): most dividend (and Dip Capture)
+  // stocks are not in the growth scanner's cache, where openStock() looks
   navTo('stock');
   const inp=document.getElementById('s-search');
   if(inp)inp.value=ticker;
   doAnalyze();
 }
+function dvScoreBar(v){
+  if(v==null)return'<span class="mt">—</span>';
+  const col=v>=75?'var(--green)':v>=60?'var(--a2)':v>=45?'var(--yellow)':'var(--red)';
+  return`<div class="ob"><span class="on" style="color:${col}">${v.toFixed(1)}</span><div class="obg"><div class="obf" style="width:${Math.min(v,100)}%;background:${col}"></div></div></div>`;
+}
+const _dvPct=(v,d=1)=>v==null?'—':_n(v,d)+'&nbsp;%';
+function _dvAmt(v){
+  if(v==null)return'—';
+  const a=Math.abs(v),s=v<0?'−':'';
+  return a>=1e9?`${s}$${_n(a/1e9,1)}B`:`${s}$${_n(a/1e6,0)}M`;
+}
+function _dvClearCharts(){Object.values(_dvCharts).forEach(c=>c.destroy());_dvCharts={};}
 async function loadDividends(){
-  try{const r=await fetch(API+'/api/dividends/results');const d=await r.json();
-    if(d.scanning){
-      const done=d.done||0, total=d.total||0;
-      const progTxt = total>0 ? ` <span style="color:var(--muted);font-size:11px">${done} / ${total}</span>` : '';
-      document.getElementById('div-txt').innerHTML=`<span class="spin"></span>Skeniranje…${progTxt}`;
-      document.getElementById('btn-div-scan').disabled=true;
-      if(!_divPoll)_divPoll=setInterval(loadDividends,3000);
-    }else{
-      clearInterval(_divPoll);_divPoll=null;
-      document.getElementById('btn-div-scan').disabled=false;
-      const err=d.error;
-      if(err)document.getElementById('div-txt').innerHTML=`<span style="color:var(--red)">⚠ ${err}</span>`;
-      else if(d.updated_at){document.getElementById('div-txt').innerHTML=`<span style="color:var(--green)">✓ ${(d.results||[]).length} candidates</span>`;document.getElementById('div-ts').textContent=ts(d.updated_at);}
-      else{document.getElementById('div-txt').textContent='No data — click Scan Now';document.getElementById('div-ts').textContent='';}
-      renderDividendTable(d.results||[]);
-    }
-  }catch{}
+  if(!_dvBound){
+    _dvBound=true;
+    document.querySelectorAll('#dv-table th[data-k]').forEach(th=>th.addEventListener('click',()=>{
+      const k=th.dataset.k;
+      _dvSort=_dvSort.k===k?{k,dir:-_dvSort.dir}:{k,dir:['ticker','ex_date','payout_eps','payout_cash','nd_ebitda'].includes(k)?1:-1};
+      renderDividends();
+    }));
+  }
+  let d;
+  try{const r=await fetch(API+'/api/dividends/radar');if(!r.ok)throw new Error(r.status);d=await r.json();}
+  catch(e){setMsg('dv-txt','Could not load the Dividend Radar.','var(--red)');return;}
+  const first=!_dvData||_dvData.built_at!==d.built_at;
+  _dvData=d;
+  const btn=document.getElementById('btn-dv-scan');
+  if(btn)btn.disabled=!!d.running;
+  if(d.running){
+    if(!_dvPoll)_dvPoll=setInterval(()=>{
+      if(document.getElementById('sec-dividends').classList.contains('active'))loadDividends();
+      else{clearInterval(_dvPoll);_dvPoll=null;}
+    },5000);
+  }else if(_dvPoll){clearInterval(_dvPoll);_dvPoll=null;}
+  const sel=document.getElementById('dv-sector'),cur=sel.value;
+  const sectors=[...new Set((d.stocks||[]).map(s=>s.sector).filter(s=>s&&s!=='—'))].sort();
+  sel.innerHTML='<option value="">All sectors</option>'+sectors.map(s=>`<option value="${_attr(s)}"${s===cur?' selected':''}>${_e(s)}</option>`).join('');
+  if(first||!d.running)renderDividends();
+  else _dvStatus();
 }
-async function triggerDividendScan(){
-  document.getElementById('btn-div-scan').disabled=true;
-  document.getElementById('div-txt').innerHTML='<span class="spin"></span>Zaganjam…';
+function _dvStatus(){
+  const d=_dvData||{},n=(d.stocks||[]).length,ru=d.rules||{};
+  if(d.running)setMsg('dv-txt',`<span class="spin"></span>Scanning&hellip; ${d.total?`${d.done} / ${d.total}`:''}`+(n?` <span class="mt">(the table shows the last scan)</span>`:''),'');
+  else if(d.error)setMsg('dv-txt','&#9888; '+_e(d.error),'var(--red)');
+  else if(d.built_at)setMsg('dv-txt',`${n} stocks · market cap &ge; $${(ru.min_mcap||2e9)/1e9}B, yield &ge; ${_n(ru.min_yield||1.5,1)} % · rescanned every Saturday`,'');
+  else setMsg('dv-txt','No scan yet: the first runs on Saturday.','var(--muted)');
+  document.getElementById('dv-ts').textContent=d.built_at?'Updated '+ts(d.built_at):'';
+}
+function renderDividends(){
+  _dvStatus();
+  _dvClearCharts();
+  const d=_dvData||{},rows=d.stocks||[];
+  if(!rows.length){
+    document.getElementById('dv-tbody').innerHTML=`<tr><td colspan="12" style="text-align:center;padding:30px;color:var(--muted)">${d.built_at?'No stocks':'No data yet'}</td></tr>`;
+    document.getElementById('dv-more').innerHTML='';document.getElementById('dv-cnt').textContent='';
+    return;
+  }
+  const minY=+document.getElementById('dv-yield').value,minS=+document.getElementById('dv-streak').value;
+  const sec=document.getElementById('dv-sector').value,noTrap=document.getElementById('dv-notrap').checked;
+  const q=(document.getElementById('dv-search').value||'').trim().toUpperCase();
+  const list=rows.filter(s=>(s.yield||0)>=minY&&(s.streak||0)>=minS&&(!sec||s.sector===sec)&&!(noTrap&&s.trap)
+    &&(!q||s.ticker.includes(q)||(s.name||'').toUpperCase().includes(q)));
+  const exact=s=>!q?0:s.ticker===q?0:s.ticker.startsWith(q)?1:2;   // a search puts the ticker itself first
+  list.sort((a,b)=>{
+    const e=exact(a)-exact(b);if(e)return e;
+    const va=a[_dvSort.k],vb=b[_dvSort.k];
+    if(va==null&&vb==null)return 0;if(va==null)return 1;if(vb==null)return -1;
+    return ((va<vb?-1:va>vb?1:0)*_dvSort.dir)||((b.score||0)-(a.score||0));
+  });
+  document.querySelectorAll('#dv-table th[data-k]').forEach(th=>{
+    const on=th.dataset.k===_dvSort.k;
+    th.classList.toggle('sorted',on);
+    th.textContent=th.textContent.replace(/ [▲▼]$/,'')+(on?(_dvSort.dir>0?' ▲':' ▼'):'');
+  });
+  document.getElementById('dv-cnt').textContent=`${list.length} of ${rows.length}`;
+  const shown=_dvAll?list:list.slice(0,DV_SHOW);
+  document.getElementById('dv-tbody').innerHTML=shown.length?shown.map((s,i)=>_dvRow(s,i)).join('')
+    :'<tr><td colspan="12" style="text-align:center;padding:30px;color:var(--muted)">No stocks for this filter</td></tr>';
+  document.getElementById('dv-more').innerHTML=list.length>DV_SHOW
+    ?`<div class="dv-more"><button class="btn" onclick="_dvAll=!_dvAll;renderDividends()">${_dvAll?`Show the top ${DV_SHOW}`:`Show all ${list.length}`}</button></div>`:'';
+}
+function _dvRow(s,i){
+  const id=_attr(s.ticker);
+  const vs=s.yield_vs_avg,ch=s.chowder;
+  const pe=s.category==='reit'
+    ?`<span class="mt" title="Pri REIT-ih payout iz dobička ni merodajen (amortizacija)">${_dvPct(s.payout_eps,0)}</span>`
+    :s.eps_negative?'<span class="neg">loss</span>'
+    :`<span class="${s.payout_eps==null?'':s.payout_eps<=60?'pos':s.payout_eps>90?'neg':''}">${_dvPct(s.payout_eps,0)}</span>`;
+  const cash=!s.payout_cash_kind?'<span class="mt" title="Za banke, zavarovalnice in utilities se ne računa">—</span>'
+    :s.cash_negative?`<span class="neg">neg. ${s.payout_cash_kind.toUpperCase()}</span>`
+    :`<span class="${s.payout_cash==null?'':s.payout_cash<=70?'pos':s.payout_cash>100?'neg':''}">${_dvPct(s.payout_cash,0)}</span>${s.payout_cash_kind==='ocf'?' <span class="mt">OCF</span>':''}`;
+  return`<tr class="dv-row" onclick="dvToggle('${id}')">
+    <td class="rn">#${i+1}</td>
+    <td><span class="tt">${_e(s.ticker)}</span>${s.trap?' <span class="badge br" title="Visok donos, ki morda ne bo zdržal: odpri vrstico za razloge">Yield trap</span>':''}${s.fx?' <span class="badge by" title="Poroča v tuji valuti: dolarska dividenda niha s tečajem">FX</span>':''}<br><span class="mt">${_e((s.name||'').slice(0,26))}</span></td>
+    <td>${dvScoreBar(s.score)}</td>
+    <td class="pos">${_dvPct(s.yield,2)}</td>
+    <td class="${vs==null?'':vs>=1.1?'pos':vs<0.9?'neg':''}">${vs!=null?_n(vs,2)+'×':'—'}</td>
+    <td>${s.streak!=null?s.streak+(s.streak_capped?'+':'')+'&nbsp;y':'—'}${s.cuts?`<br><span class="mt" title="Zmanjšanja dividende v zadnjih 20 letih">${s.cuts} cut${s.cuts>1?'s':''}</span>`:''}</td>
+    <td class="${s.dgr5_after_cut?'mt':pCls(s.dgr5)}"${s.dgr5_after_cut?' title="Rast po zmanjšanju dividende: v oceno se ne šteje"':''}>${_dvPct(s.dgr5)}</td>
+    <td class="${ch==null?'':ch>=12?'pos':ch<8?'neg':''}">${ch!=null?_n(ch,1):'—'}</td>
+    <td>${pe}</td>
+    <td>${cash}</td>
+    <td>${s.nd_ebitda!=null?_n(s.nd_ebitda,1)+'×':'—'}</td>
+    <td>${s.ex_date?fmtDateSl(s.ex_date):'—'}</td>
+  </tr>
+  <tr class="dv-det" id="dv-d-${id}" style="display:none"><td colspan="12"><div class="dv-dw" id="dv-w-${id}"><span class="spin"></span></div></td></tr>`;
+}
+async function dvToggle(t){
+  const row=document.getElementById('dv-d-'+t);if(!row)return;
+  if(row.style.display!=='none'){
+    row.style.display='none';
+    if(_dvCharts[t]){_dvCharts[t].destroy();delete _dvCharts[t];}
+    return;
+  }
+  row.style.display='';
+  const box=document.getElementById('dv-w-'+t);
+  let x=_dvDet[t];
+  if(!x||x.built_at!==(_dvData||{}).built_at){
+    try{const r=await fetch(API+'/api/dividends/radar/'+encodeURIComponent(t));if(!r.ok)throw new Error(r.status);x=await r.json();}
+    catch(e){box.innerHTML='<span class="mt">Details could not be loaded.</span>';return;}
+    x.built_at=(_dvData||{}).built_at;_dvDet[t]=x;
+  }
+  const s=((_dvData||{}).stocks||[]).find(r=>r.ticker===t);
+  if(!s||row.style.display==='none')return;
+  box.innerHTML=_dvDetail(s,x);
+  _dvChart(t,x);
+}
+function _dvDetail(s,x){
+  const P=_dvPct,id=_attr(s.ticker);
+  const bar=v=>v>=75?'var(--green)':v>=50?'var(--a2)':v>=35?'var(--yellow)':'var(--red)';
+  const parts=[['Safety','safety'],['Growth','growth'],['Yield','yield'],['Stability','stability']].map(([l,k])=>{
+    const v=(s.parts||{})[k];
+    return`<span>${l}</span><div class="dv-pb"><div style="width:${v||0}%;background:${bar(v||0)}"></div></div><span>${v!=null?v:'—'}</span>`;
+  }).join('');
+  const per=v=>v!=null?P(v)+' / y':'—';
+  const kv=[
+    ['Frequency',s.frequency||'—'],
+    ['Paying since',x.first_year||'—'],
+    ['Years without a cut',x.no_cut_years!=null?x.no_cut_years:'—'],
+    ['Cuts (20 y)',s.cuts?`${s.cuts} (${(x.cut_events||x.cut_years||[]).join(', ')})`:'none'],
+    ['DGR 10Y',per(x.dgr10)],
+    ['Interest cover',s.coverage!=null?_n(s.coverage,1)+'×':'—'],
+    ['Beta',x.beta!=null?_n(x.beta,2):'—'],
+    ['Price, 5 y',per(x.price_cagr_5y)],
+    ['Total return, 5 y',per(x.total_return_5y)],
+    ['Price, 1 y',P(x.price_1y)],
+    ['Revenue trend',per(x.revenue_cagr)],
+    [s.category==='reit'?'Operating cash flow trend':'Net income trend',per(s.category==='reit'?x.ocf_cagr:x.ni_cagr)],
+    ['Industry',_e(s.industry||s.sector||'—')],
+  ].map(([k,v])=>`<span>${k}</span><span>${v}</span>`).join('');
+  // banks' cash flow swings with deposits and loans: no cash-flow table; utilities'
+  // FCF is shown but, being debt-funded capex, not scored
+  const kind=s.payout_cash_kind==='ocf'?'ocf':'fcf',KN=kind.toUpperCase();
+  const fy=(x.fy||[]).length&&s.category!=='financial'?`<div class="ai-h">Dividends paid and cash flow (fiscal years)${s.payout_cash_kind?'':' · not scored'}</div><table class="dv-fy"><tr><th>Year</th><th>Dividends</th><th>${KN}</th><th>Payout</th></tr>`
+    +x.fy.map(r=>{const c=r[kind],p=c>0?r.div/c*100:null;
+      return`<tr><td>${r.year}</td><td>${_dvAmt(r.div)}</td><td>${_dvAmt(c)}</td><td class="${p==null?'neg':p<=70?'pos':p>100?'neg':''}">${p!=null?_n(p,0)+'&nbsp;%':(c!=null?'neg. '+KN:'—')}</td></tr>`;}).join('')
+    +`</table>`:'';
+  const sp=(x.specials||[]).length?`<div class="mt" style="font-size:11px;margin-top:6px">Special dividends (not counted): ${x.specials.map(([d,v])=>`${fmtDateSl(d)} $${_n(v,2)}`).join(', ')}</div>`:'';
+  const traps=(x.trap_reasons||[]).length?`<div class="ai-h" style="color:var(--red)">Yield trap</div><ul class="dv-traps">${x.trap_reasons.map(r=>`<li>${_e(r)}</li>`).join('')}</ul>`:'';
+  return`${traps}<div class="dv-grid">
+    <div><div class="ai-h">Dividend per share, annual rate</div><div class="dv-chart"><canvas id="dv-c-${id}"></canvas></div>${sp}${fy}</div>
+    <div><div class="ai-h">Score ${s.score!=null?_n(s.score,1):'—'}</div><div class="dv-parts">${parts}</div><div class="dv-kv">${kv}</div>
+      <div style="margin-top:10px"><a href="#" onclick="openDivStock('${id}');return false" style="color:var(--a2);font-size:12px">Stock page &rarr;</a></div></div>
+  </div>`;
+}
+function _dvChart(t,x){
+  const cv=document.getElementById('dv-c-'+t),r=x.rates||[];
+  if(!cv||!r.length)return;
+  if(_dvCharts[t])_dvCharts[t].destroy();
+  _dvCharts[t]=new Chart(cv,{type:'bar',
+    data:{labels:r.map(a=>a[0]),datasets:[{data:r.map(a=>a[1]),borderRadius:3,
+      backgroundColor:r.map((a,i)=>i&&a[1]<r[i-1][1]*0.9?'rgba(248,113,113,.75)':'rgba(96,165,250,.6)')}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'$'+Number(c.raw).toFixed(3)+(c.dataIndex===r.length-1?' (now)':'')}}},
+      scales:{x:{ticks:{color:'#475569',font:{size:9.5},maxRotation:0,autoSkip:true},grid:{display:false}},
+              y:{beginAtZero:true,ticks:{color:'#475569',font:{size:9.5},callback:v=>'$'+v},grid:{color:'rgba(255,255,255,.04)'}}}}});
+}
+async function dvScan(){
+  const btn=document.getElementById('btn-dv-scan');if(btn)btn.disabled=true;
+  setMsg('dv-txt','<span class="spin"></span>Starting&hellip;','');
   try{
-    await fetch(API+'/api/dividends/scan',{method:'POST'});
-    loadDividends();
-  }catch{document.getElementById('btn-div-scan').disabled=false;}
-}
-function renderDividendTable(rows){
-  document.getElementById('div-cnt').textContent=rows.length?rows.length+' candidates':'';
-  if(!rows.length){document.getElementById('div-tbody').innerHTML='<tr><td colspan="12" style="text-align:center;padding:30px;color:var(--muted)">No results</td></tr>';return;}
-  document.getElementById('div-tbody').innerHTML=rows.map((s,i)=>`<tr onclick="openDividendStock('${s.ticker}')">
-    <td class="rn">#${i+1}</td><td><span class="tt">${s.ticker}</span></td><td>${s.ime||s.ticker}</td>
-    <td class="mt">${s.sektor||'—'}</td>
-    <td class="mt">${s.ex_date||'—'}</td><td class="mt">${s.pay_date||'—'}</td>
-    <td>$${fmtd(s.cena)}</td>
-    <td class="pos">${s.div_yield!=null?fmtd(s.div_yield,2)+' %':'—'}</td>
-    <td class="mt">${s.div_amount!=null?'$'+fmtd(s.div_amount,3):'—'}</td>
-    <td class="${pCls(s.eps_growth)}">${s.eps_growth!=null?sgn(s.eps_growth,1)+' %':'—'}</td>
-    <td class="mt">${s.rsi!=null?fmtd(s.rsi,1):'—'}</td>
-    <td>${ogmBar(s.recovery_score)}</td>
-  </tr>`).join('');
+    const r=await fetch(API+'/api/dividends/radar/scan',{method:'POST'});
+    const d=await r.json();
+    if(!d.started){setMsg('dv-txt','&#9888; '+_e(d.message||'Scan did not start'),'var(--red)');if(btn)btn.disabled=false;return;}
+  }catch(e){setMsg('dv-txt','&#9888; Scan did not start','var(--red)');if(btn)btn.disabled=false;return;}
+  loadDividends();
 }
 
 /* ═══ DIP CAPTURE ═══════════════════════════════════════════════════════════ */
@@ -2557,7 +2732,7 @@ async function triggerDipScan(){
 function renderDipTable(rows){
   document.getElementById('dip-cnt').textContent=rows.length?rows.length+' candidates':'';
   if(!rows.length){document.getElementById('dip-tbody').innerHTML='<tr><td colspan="11" style="text-align:center;padding:30px;color:var(--muted)">No results</td></tr>';return;}
-  document.getElementById('dip-tbody').innerHTML=rows.map((s,i)=>`<tr onclick="openDividendStock('${s.ticker}')">
+  document.getElementById('dip-tbody').innerHTML=rows.map((s,i)=>`<tr onclick="openDivStock('${s.ticker}')">
     <td class="rn">#${i+1}</td><td><span class="tt">${s.ticker}</span></td><td>${s.ime||s.ticker}</td>
     <td class="mt">${s.sektor||'—'}</td>
     <td>${tierBadge(s.tier)}</td>
